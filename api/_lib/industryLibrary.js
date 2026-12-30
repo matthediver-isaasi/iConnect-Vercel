@@ -11,7 +11,7 @@ import { normalizePersona } from '../../shared/onboardingOptions.js';
 import { sanitizeSlotHtml } from './slotHtmlSanitizer.js';
 
 export const BUCKET = 'industry-library';
-const NOT_INSTALLED = new Set(['42P01', 'PGRST202', 'PGRST205', '42883']);
+const NOT_INSTALLED = new Set(['42P01', 'PGRST202', 'PGRST204', 'PGRST205', '42883']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 1000;
 
@@ -29,9 +29,9 @@ const FILES = {
 export class LibraryError extends Error {
   constructor(message, status = 400, code) { super(message); this.status = status; this.code = code; }
 }
-const refuse = (message, status, code) => { throw new LibraryError(message, status, code); };
+export const refuse = (message, status, code) => { throw new LibraryError(message, status, code); };
 
-function check({ data, error }) {
+export function check({ data, error }) {
   if (!error) return data;
   if (NOT_INSTALLED.has(error.code)) refuse('The content library database update has not been installed yet.', 503, 'LIBRARY_NOT_INSTALLED');
   if (error.code === 'PT409') refuse(`${error.message}.`, 409);
@@ -40,19 +40,19 @@ function check({ data, error }) {
   throw error;
 }
 
-const uuid = (value, what = 'record') => (UUID.test(value || '') ? value : refuse(`Choose a ${what}.`));
+export const uuid = (value, what = 'record') => (UUID.test(value || '') ? value : refuse(`Choose a ${what}.`));
 const uuids = (value) => (Array.isArray(value) && value.length && value.length <= 5000 && value.every((id) => UUID.test(id))
   ? [...new Set(value)] : refuse('Select at least one item.'));
 const changedElsewhere = () => refuse('Someone else changed this. Reload and try again.', 409);
 
 export const listIndustries = async (db) => check(await db.rpc('industry_content_overview')) || [];
 
-async function findIndustry(db, id) {
+export async function findIndustry(db, id) {
   const row = check(await db.from('industry').select('*').eq('id', uuid(id, 'industry')).maybeSingle());
   return row || refuse('That industry no longer exists.', 404);
 }
 
-async function allItems(db, industryId) {
+export async function allItems(db, industryId) {
   const items = [];
   for (let from = 0; ; from += PAGE) {
     const rows = check(await db.from('industry_content_item').select('*')
@@ -153,7 +153,7 @@ async function duplicateIndustry(db, body, by) {
 const newLibraryKey = (type) => `${type}-${randomBytes(6).toString('hex')}`;
 
 /** Stored rich text is cleaned once, here, so later readers can rely on it. */
-function cleanHtml(item) {
+export function cleanHtml(item) {
   for (const field of contentType(item.type).fields) {
     if (field.kind === 'richtext' && item.content[field.key]) item.content[field.key] = sanitizeSlotHtml(item.content[field.key]);
   }

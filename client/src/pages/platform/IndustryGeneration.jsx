@@ -1,0 +1,258 @@
+/** Story profile, "generate with AI" and run progress for one industry. */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
+import { Textarea } from '@/components/ui/textarea';
+import { CONTENT_TYPES, contentType } from '@shared/industryContent.js';
+import {
+  GUIDANCE_FIELDS, MAX_PER_TYPE, PROFILE_FIELDS, assetFields, defaultQuantity, documentFields, profileProblem, quantityProblem,
+} from '@shared/industryGeneration.js';
+import { getLibrary, postLibrary } from './industryLibraryApi';
+
+function TextFields({ fields, values, onChange, prefix }) {
+  return fields.map((f) => {
+    const Control = f.long ? Textarea : Input;
+    return (
+      <div key={f.key} className="space-y-1">
+        <Label htmlFor={`${prefix}-${f.key}`}>{f.label}{f.required ? ' *' : ''}</Label>
+        <Control id={`${prefix}-${f.key}`} data-testid={`input-${prefix}-${f.key}`} maxLength={f.max} value={values[f.key] || ''}
+          onChange={(e) => onChange({ ...values, [f.key]: e.target.value })} />
+      </div>
+    );
+  });
+}
+
+function Frame({ title, description, onClose, onSubmit, children }) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" onInteractOutside={(e) => e.preventDefault()}>
+        <form className="space-y-4" noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+          <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+          {children}
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function StoryProfileDialog({ industry, onClose, onSaved }) {
+  const [profile, setProfile] = useState(() => ({ ...industry.story_profile }));
+  const [busy, setBusy] = useState('');
+  const [failure, setFailure] = useState('');
+  const problem = profileProblem(profile);
+
+  async function run(kind, work) {
+    setBusy(kind); setFailure('');
+    try { await work(); } catch (error) { setFailure(error.message); } finally { setBusy(''); }
+  }
+  const draft = () => run('draft', async () => {
+    const result = await postLibrary({ action: 'draft_story_profile', industryId: industry.id });
+    setProfile(result.profile);
+  });
+  const save = () => run('save', async () => {
+    await postLibrary({ action: 'save_story_profile', industryId: industry.id, revision: industry.revision, profile });
+    onSaved();
+  });
+
+  return (
+    <Frame title="Story profile" onClose={onClose} onSubmit={save}
+      description="The fictional organisation all generated content is about. Use invented names only.">
+      <TextFields fields={PROFILE_FIELDS} values={profile} onChange={setProfile} prefix="profile" />
+      {(failure || problem) && <p className={`text-sm ${failure ? 'text-destructive' : 'text-muted-foreground'}`} role="alert">{failure || problem}</p>}
+      <DialogFooter className="gap-2">
+        <Button type="button" variant="outline" onClick={draft} disabled={Boolean(busy)} data-testid="button-draft-profile">
+          {busy === 'draft' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Draft with AI
+        </Button>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit" disabled={Boolean(busy) || Boolean(problem)} data-testid="button-save-profile">Save</Button>
+      </DialogFooter>
+    </Frame>
+  );
+}
+
+/** `target` is {} for the whole library, {type} for one category or {item}. */
+export function GenerateDialog({ industry, items, target, onClose, onStarted, onEditProfile }) {
+  const { item, type } = target;
+  const [quantities, setQuantities] = useState(() => Object.fromEntries(
+    type ? [[type, 5]] : CONTENT_TYPES.map((t) => [t.key, defaultQuantity(t.key)])));
+  const canImage = item && assetFields(item.type, 'image').length > 0;
+  const canDocument = item && documentFields(item.type, item.content).length > 0;
+  const [parts, setParts] = useState({ text: true, image: false, document: Boolean(canDocument) });
+  const [images, setImages] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
+  const [guidance, setGuidance] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+
+  const approved = item?.status === 'active';
+  const counts = Object.fromEntries(Object.entries(quantities).map(([k, v]) => [k, v === '' ? 0 : Number(v)]));
+  const missingProfile = profileProblem(industry.story_profile);
+  const problem = item
+    ? (!(parts.text || parts.image || parts.document) ? 'Choose what to generate' : null)
+    : quantityProblem(counts, items);
+  const tick = (key, label) => (
+    <label className="flex items-center gap-2 text-sm">
+      <Checkbox checked={parts[key]} data-testid={`checkbox-part-${key}`} onCheckedChange={(v) => setParts((p) => ({ ...p, [key]: v === true }))} />{label}
+    </label>
+  );
+
+  async function start() {
+    setBusy(true); setFailure('');
+    try {
+      const { job } = await postLibrary({
+        action: 'start_generation', industryId: industry.id, guidance,
+        ...(item ? { itemId: item.id, parts, confirmOverwrite: approved && confirmed } : { quantities: counts, images }),
+      });
+      onStarted(job);
+    } catch (error) { setFailure(error.message); setBusy(false); }
+  }
+
+  const title = item ? `Generate for “${item.title}”` : type ? `Generate ${contentType(type).plural.toLowerCase()}` : 'Generate library';
+  return (
+    <Frame title={title} onClose={onClose} onSubmit={start}
+      description={item ? 'What you choose is replaced. The item is left inactive for you to review.' : 'New items are added as inactive for you to review. Existing items are not changed.'}>
+      {missingProfile && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <span>Save the story profile for this industry first.</span>
+          <Button type="button" size="sm" onClick={onEditProfile} data-testid="button-open-profile">Story profile</Button>
+        </div>
+      )}
+      {item ? (
+        <div className="space-y-2">
+          {tick('text', 'Rewrite the text')}
+          {canImage && tick('image', 'New image')}
+          {canDocument && tick('document', 'New document')}
+          {approved && (
+            <label className="flex items-center gap-2 rounded-md border border-destructive p-3 text-sm">
+              <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} data-testid="checkbox-confirm-overwrite" />
+              This item is approved (active). Overwrite it and make it inactive.
+            </label>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Object.keys(quantities).map((key) => (
+              <label key={key} className="flex items-center justify-between gap-2 text-sm">
+                {contentType(key).plural}
+                <Input type="number" min={0} max={MAX_PER_TYPE} className="w-20" value={quantities[key]} data-testid={`input-quantity-${key}`}
+                  onChange={(e) => setQuantities((q) => ({ ...q, [key]: e.target.value }))} />
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={images} onCheckedChange={(v) => setImages(v === true)} data-testid="checkbox-images" />
+            Also generate images (slower, and costs more)
+          </label>
+        </>
+      )}
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Optional guidance</summary>
+        <div className="mt-3 space-y-3"><TextFields fields={GUIDANCE_FIELDS} values={guidance} onChange={setGuidance} prefix="guidance" /></div>
+      </details>
+      {(failure || problem) && <p className={`text-sm ${failure ? 'text-destructive' : 'text-muted-foreground'}`} role="alert">{failure || problem}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit" data-testid="button-start-generation"
+          disabled={busy || Boolean(problem) || Boolean(missingProfile) || (approved && !confirmed)}>
+          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Generate
+        </Button>
+      </DialogFooter>
+    </Frame>
+  );
+}
+
+/**
+ * The industry's latest run. The open page drives it one step per request, so
+ * leaving pauses it and "Continue" picks it up where it stopped.
+ */
+export function useGenerationRun(industryId, reload) {
+  const [job, setJob] = useState(null);
+  const [working, setWorking] = useState(false);
+  const [notice, setNotice] = useState('');
+  const stop = useRef(false);
+  const active = useRef(false);
+
+  useEffect(() => {
+    stop.current = false;
+    getLibrary({ industry: industryId, view: 'jobs' })
+      .then(({ jobs }) => setJob((current) => current || jobs[0] || null))
+      .catch((error) => setNotice(error.message));
+    return () => { stop.current = true; };
+  }, [industryId]);
+
+  const drive = useCallback(async (first) => {
+    setJob(first); setNotice('');
+    if (active.current) return;
+    active.current = true; stop.current = false; setWorking(true);
+    try {
+      let current = first;
+      while (current.status === 'running' && !stop.current) {
+        const result = await postLibrary({ action: 'run_generation', jobId: current.id });
+        current = result.job;
+        setJob(current);
+        if (result.busy) { setNotice('This run is already being worked on. Try Continue again in a few minutes.'); break; }
+        if (result.pause) { setNotice(result.message); break; }
+        await reload();
+      }
+    } catch (error) {
+      setNotice(`${error.message} Use Continue to carry on.`);
+    } finally { active.current = false; setWorking(false); }
+  }, [reload]);
+
+  const act = async (action) => {
+    setNotice('');
+    try {
+      const result = await postLibrary({ action, jobId: job.id });
+      if (action === 'retry_generation') await drive(result.job);
+      else setJob(result.job);
+    } catch (error) { setNotice(error.message); }
+  };
+
+  return {
+    job, working, notice, drive,
+    pause: () => { stop.current = true; setNotice('Pausing after the current step…'); },
+    cancel: () => { stop.current = true; return act('cancel_generation'); },
+    retry: () => act('retry_generation'),
+  };
+}
+
+const STATUS = { running: 'Unfinished', completed: 'Finished', completed_with_errors: 'Finished with errors', cancelled: 'Cancelled' };
+
+export function GenerationRun({ run }) {
+  const { job, working, notice } = run;
+  if (!job) return notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null;
+  const unfinished = job.status === 'running';
+  return (
+    <section aria-label="AI generation run" className="space-y-2 rounded-lg border p-3" data-testid="generation-run">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium" role="status">
+          {working && <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />}
+          {job.title}: {unfinished && working ? 'Generating' : STATUS[job.status]}
+          <span className="ml-2 font-normal text-muted-foreground">
+            {job.finished} of {job.total} steps · {job.created} added{job.failed ? ` · ${job.failed} failed` : ''}
+          </span>
+        </p>
+        <div className="flex gap-2">
+          {unfinished && working && <Button size="sm" variant="outline" onClick={run.pause}>Pause</Button>}
+          {unfinished && !working && <Button size="sm" onClick={() => run.drive(job)} data-testid="button-continue-run">Continue</Button>}
+          {unfinished && <Button size="sm" variant="outline" onClick={run.cancel} data-testid="button-cancel-run">Cancel run</Button>}
+          {job.status === 'completed_with_errors' && <Button size="sm" onClick={run.retry} disabled={working} data-testid="button-retry-run">Retry failed</Button>}
+        </div>
+      </div>
+      <Progress value={job.total ? (job.finished / job.total) * 100 : 0} aria-label="Progress" />
+      {unfinished && working && <p className="text-xs text-muted-foreground">Keep this page open. If you leave, you can continue the run later.</p>}
+      {notice && <p className="text-sm text-destructive" role="alert">{notice}</p>}
+      {job.errors.length > 0 && (
+        <ul className="max-h-40 overflow-y-auto text-sm" data-testid="list-run-errors">
+          {job.errors.map((e) => <li key={e.step}><span className="font-medium">{e.label}:</span> {e.message}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}

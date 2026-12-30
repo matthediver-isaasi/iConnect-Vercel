@@ -15,6 +15,7 @@ test('industry content library migration', { timeout: 120000 }, async () => {
     assert.equal(result.status, 0, result.stderr);
   };
   const migration = readFileSync(new URL('../../supabase/migrations/202801310001_industry_content_library.sql', import.meta.url), 'utf8');
+  const generation = readFileSync(new URL('../../supabase/migrations/202802010001_industry_content_generation.sql', import.meta.url), 'utf8');
   let started = false;
   let db;
   try {
@@ -32,6 +33,10 @@ test('industry content library migration', { timeout: 120000 }, async () => {
       ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;`);
     await db.query(migration);
     await db.query(migration); // a second run changes nothing
+    await db.query('CREATE TABLE ai_usage_event (tenant_id uuid NOT NULL, operation text)');
+    await db.query(generation);
+    await db.query(generation);
+    await db.query("INSERT INTO ai_usage_event (tenant_id, operation) VALUES (NULL, 'generation')");
 
     const seeded = (await db.query('SELECT code, name, description, active FROM industry ORDER BY display_order')).rows;
     assert.deepEqual(seeded.map((r) => [r.code, r.name, r.description]), ONBOARDING_PERSONAS.map((p) => [p.code, p.label, p.text]));
@@ -77,6 +82,23 @@ test('industry content library migration', { timeout: 120000 }, async () => {
     await assert.rejects(db.query('DELETE FROM industry_content_audit'), /permission denied/);
     await assert.rejects(db.query('UPDATE industry_content_audit SET actor_email = NULL'), /permission denied/);
 
+    await db.query(`UPDATE industry SET story_profile = '{"organisationName":"Invented"}' WHERE id = $1`, [charity]);
+    const storied = (await db.query("SELECT industry_duplicate($1, 'charity_3', 'Charity story', 'c@example.test') AS id", [charity])).rows[0].id;
+    assert.equal((await db.query('SELECT story_profile FROM industry WHERE id = $1', [storied])).rows[0].story_profile.organisationName, 'Invented');
+    const run = () => db.query(`INSERT INTO industry_generation_job (industry_id, title, status, updated_by_email)
+      VALUES ($1, 'Generate 2 items', 'running', 'g@example.test') RETURNING id`, [charity]);
+    const jobId = (await run()).rows[0].id;
+    await assert.rejects(run(), /industry_generation_one_running/);
+    await db.query("UPDATE industry_generation_job SET steps = '[1]' WHERE id = $1", [jobId]);
+    await db.query("UPDATE industry_generation_job SET status = 'completed_with_errors' WHERE id = $1", [jobId]);
+    await db.query("UPDATE industry_generation_job SET status = 'running' WHERE id = $1", [jobId]);
+    const logged = (await db.query('SELECT action FROM industry_content_audit WHERE record_id = $1 ORDER BY id', [jobId])).rows;
+    assert.deepEqual(logged.map((r) => r.action), ['started', 'completed with errors', 'retried']);
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE anon');
+    await assert.rejects(db.query('SELECT * FROM industry_generation_job'), /permission denied/);
+    await db.query('RESET ROLE');
+    await db.query('SET ROLE service_role');
     await db.query("UPDATE industry SET active = FALSE WHERE code <> 'other'");
     await assert.rejects(db.query("UPDATE industry SET active = FALSE WHERE code = 'other'"), { code: 'PT409' });
   } finally {

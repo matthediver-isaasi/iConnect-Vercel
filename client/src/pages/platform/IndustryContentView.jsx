@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, SearchCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, SearchCheck, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { CONTENT_MODULES, CONTENT_TYPES, contentType, levelName, planBlock } from '@shared/industryContent.js';
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
+import { GenerateDialog, GenerationRun, StoryProfileDialog, useGenerationRun } from './IndustryGeneration';
 import { formatDate, getLibrary, postLibrary } from './industryLibraryApi';
 
 const count = (list) => `${list.length} ${list.length === 1 ? 'item' : 'items'}, ${list.filter((i) => i.status === 'active').length} active`;
@@ -39,6 +40,8 @@ export default function IndustryContentView({ industry, onBack }) {
   const [previewing, setPreviewing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [report, setReport] = useState(null);
+  const [generating, setGenerating] = useState(null);
+  const [profiling, setProfiling] = useState(false);
 
   const load = useCallback(() => getLibrary({ industry: industry.id })
     .then((json) => {
@@ -48,6 +51,7 @@ export default function IndustryContentView({ industry, onBack }) {
     })
     .catch((error) => setFailure(error.message)), [industry.id]);
   useEffect(() => { load(); }, [load]);
+  const generation = useGenerationRun(industry.id, load);
 
   async function run(work) {
     setBusy(true); setFailure('');
@@ -95,6 +99,8 @@ export default function IndustryContentView({ industry, onBack }) {
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setGenerating({})} disabled={!data} data-testid="button-generate-library"><Sparkles className="mr-2 h-4 w-4" />Generate library</Button>
+            <Button variant="outline" onClick={() => setProfiling(true)} disabled={!data} data-testid="button-story-profile">Story profile</Button>
             <Button variant="outline" onClick={checkReferences} disabled={busy || !data} data-testid="button-check-references"><SearchCheck className="mr-2 h-4 w-4" />Check references</Button>
             <Button variant="outline" onClick={showHistory} disabled={busy || !data}><History className="mr-2 h-4 w-4" />History</Button>
           </div>
@@ -117,6 +123,7 @@ export default function IndustryContentView({ industry, onBack }) {
       <CardContent className="space-y-6">
         {failure && <p className="text-sm text-destructive" role="alert">{failure}</p>}
         {!data && !failure && <Loader2 className="h-6 w-6 animate-spin" />}
+        {data && <GenerationRun run={generation} />}
         {data && CONTENT_MODULES.map((module) => {
           const types = CONTENT_TYPES.filter((t) => t.module === module.key && (!typeFilter || t.key === typeFilter));
           if (!types.length) return null;
@@ -141,7 +148,10 @@ export default function IndustryContentView({ industry, onBack }) {
                         <Badge variant="outline">{all.length} total</Badge>
                         <Badge variant="outline">{all.filter((i) => i.status === 'active').length} active</Badge>
                       </button>
-                      <Button variant="outline" size="sm" onClick={() => setEditing({ type: t.key })} data-testid={`button-add-${t.key}`}><Plus className="mr-1 h-4 w-4" />Add</Button>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setGenerating({ type: t.key })} data-testid={`button-generate-${t.key}`}><Sparkles className="mr-1 h-4 w-4" />Generate</Button>
+                        <Button variant="outline" size="sm" onClick={() => setEditing({ type: t.key })} data-testid={`button-add-${t.key}`}><Plus className="mr-1 h-4 w-4" />Add</Button>
+                      </div>
                     </div>
                     {open && (
                       <div className="border-t">
@@ -180,6 +190,7 @@ export default function IndustryContentView({ industry, onBack }) {
                               </label>
                               <div className="flex">
                                 <Button variant="ghost" size="icon" aria-label={`Preview ${item.title}`} onClick={() => setPreviewing(item)}><Eye className="h-4 w-4" /></Button>
+                                <Button variant="ghost" size="icon" aria-label={`Generate with AI for ${item.title}`} onClick={() => setGenerating({ item })} data-testid={`button-generate-item-${item.id}`}><Sparkles className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" aria-label={`Edit ${item.title}`} onClick={() => setEditing(item)}><Pencil className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" aria-label={`Duplicate ${item.title}`} disabled={busy} onClick={() => change({ action: 'duplicate_item', id: item.id })}><Copy className="h-4 w-4" /></Button>
                                 <Button variant="ghost" size="icon" aria-label={`Delete ${item.title}`} onClick={() => setDeleting(item)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
@@ -200,6 +211,12 @@ export default function IndustryContentView({ industry, onBack }) {
           <ContentItemEditor industryId={industry.id} item={editing} items={items} assets={data.assets}
             onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
         )}
+        {generating && (
+          <GenerateDialog industry={data.industry} items={items} target={generating} onClose={() => setGenerating(null)}
+            onStarted={(job) => { setGenerating(null); generation.drive(job); }}
+            onEditProfile={() => { setGenerating(null); setProfiling(true); }} />
+        )}
+        {profiling && <StoryProfileDialog industry={data.industry} onClose={() => setProfiling(false)} onSaved={() => { setProfiling(false); load(); }} />}
         {previewing && <ContentItemPreview item={previewing} items={items} assets={data.assets} onClose={() => setPreviewing(null)} />}
         {deleting && (
           <ReportDialog title={`Delete “${deleting.title}”?`} onClose={() => setDeleting(null)}
@@ -240,7 +257,7 @@ export default function IndustryContentView({ industry, onBack }) {
             <ul className="divide-y text-sm" data-testid="list-library-history">
               {report.entries.map((entry) => (
                 <li key={entry.id} className="py-2">
-                  <p><span className="font-medium capitalize">{entry.action}</span> {entry.entity === 'industry' ? 'industry ' : ''}“{entry.title}”</p>
+                  <p><span className="font-medium capitalize">{entry.action}</span> {entry.entity === 'industry' ? 'industry ' : entry.entity === 'industry_generation_job' ? 'AI run ' : ''}“{entry.title}”</p>
                   <p className="text-muted-foreground">{entry.actor_email || 'Unknown'} · {new Date(entry.created_at).toLocaleString('en-GB')}</p>
                 </li>
               ))}
