@@ -110,7 +110,7 @@ export const AIRE_TERMS = {
         'share tickets or QR codes in breach of your organisation’s rules;',
         'access information or accounts you are not authorised to use, or interfere with, copy or reverse engineer the app, except where the law allows it.',
       ],
-      `To report objectionable content or behaviour, tell your organisation or email ${ENQUIRY_EMAIL}. We do not tolerate objectionable content or abusive users: content may be removed and access withdrawn.`,
+      `You can block another member from messaging you through your connections. To report objectionable content or behaviour, tell your organisation or email ${ENQUIRY_EMAIL}. We do not tolerate objectionable content or abusive users: content may be removed and access withdrawn.`,
     ]],
     ['Your content', [
       'You keep ownership of what you post. You give your organisation and us permission to store, display and process it so that the app can work. You are responsible for having the right to share it.',
