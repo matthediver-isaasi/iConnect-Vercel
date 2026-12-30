@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import MuxPlayer from "@mux/mux-player-react";
 import { Briefcase, Check, CheckCircle2, Cog, PawPrint, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
@@ -18,7 +19,6 @@ import { scrollToSection, TrialCta } from "@/components/landing/shared";
 import { usePlans } from "@/components/landing/usePlans";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
-import heroPoster from "@/assets/commercial-hero.webp";
 import communityPhoto from "@/assets/commercial-community.webp";
 
 const AUDIENCE_ICONS = [Stethoscope, PawPrint, Cog, Briefcase];
@@ -83,10 +83,9 @@ export default function SalesCommercial() {
               ))}
             </ul>
           </div>
-          {/* Holds the video's place until it is made. */}
-          <img src={heroPoster} width="1280" height="720" data-testid="img-hero-poster"
-            alt="A presenter shows a handheld testing instrument to four colleagues around a table"
-            className="aspect-video h-auto w-full min-w-0 rounded-xl object-cover shadow-lg" />
+          <MuxPlayer playbackId="5omQr02kvoK00nnOf8es3ZORs5XDTV8Zww8WZClZSXTfY" streamType="on-demand" title="iConnect introduction for commercial organisations"
+            metadata={{ video_title: "iConnect introduction for commercial organisations" }} accentColor="#d10075" disableCookies
+            className="aspect-video w-full min-w-0 overflow-hidden rounded-xl shadow-lg" data-testid="video-hero" />
         </section>
 
         <section aria-labelledby="audience-title">
