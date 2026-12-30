@@ -1,4 +1,33 @@
-# iConnect Aire: "Report" for posts and messages (app hand-off)
+# iConnect Aire: app changes before store submission (hand-off)
+
+| Change | App work needed |
+|---|---|
+| Report buttons (below) | Yes |
+| Refused offensive content (below) | Yes |
+| Support, privacy and terms links (below) | Yes |
+| Connection chat privacy wording (below) | Only if the app has its own copy of the wording |
+| Team-login fixes for Directories, Learning and other modules | None, server only |
+| Web AI service now needs sign-in | None, unless the app calls `/api/integrations/invoke-llm`; if it does, send the usual bearer token |
+
+## Support, privacy and terms links
+
+Open in the system browser. They work without signing in, once the website release is live.
+
+| Link | Address |
+|---|---|
+| Support | `https://www.isaasi.co.uk/aire/support` |
+| Privacy policy | `https://www.isaasi.co.uk/aire/privacy` |
+| Terms and conditions | `https://www.isaasi.co.uk/aire/terms` |
+
+- Put all three in the app's menu or settings.
+- On the sign-in screen add: "By signing in you agree to the Terms and Conditions and Privacy Policy", with both as links. Apple expects apps with user content to have terms that rule out objectionable content.
+- Use the support and privacy addresses in App Store Connect.
+
+## Connection chat privacy wording
+
+Show `data.privacyNotice` from `connection-messages` exactly as returned. It now says messages are automatically checked for offensive content. Remove any hard-coded "private" wording.
+
+# "Report" for posts and messages
 
 ## Why
 

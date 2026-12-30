@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { getTenantContext } from '../_lib/tenantContext.js';
 
 const llmRateLimits = new Map();
 const LLM_RATE_LIMIT = 10;
@@ -25,23 +26,22 @@ function getOpenAIClient() {
   return openaiClient;
 }
 
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
+export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
-    const clientIp = req.headers['x-forwarded-for'] || req.connection?.remoteAddress || 'unknown';
+    // Signed-in members and administrators only: each call is paid for by the platform.
+    const context = await (deps.getContext || getTenantContext)(req);
+    if (!context?.isAuthenticated || !context.tenantId) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    // Counted per person, not per address, which a caller can choose.
+    const caller = context.memberId || context.tenantUserId || context.tenantId;
     const now = Date.now();
-    const rateData = llmRateLimits.get(clientIp);
+    const rateData = llmRateLimits.get(caller);
     
     if (rateData) {
       if (now < rateData.resetTime) {
@@ -53,21 +53,21 @@ export default async function handler(req, res) {
         }
         rateData.count++;
       } else {
-        llmRateLimits.set(clientIp, { count: 1, resetTime: now + LLM_RATE_WINDOW });
+        llmRateLimits.set(caller, { count: 1, resetTime: now + LLM_RATE_WINDOW });
       }
     } else {
-      llmRateLimits.set(clientIp, { count: 1, resetTime: now + LLM_RATE_WINDOW });
+      llmRateLimits.set(caller, { count: 1, resetTime: now + LLM_RATE_WINDOW });
     }
     
     if (llmRateLimits.size > 1000) {
-      for (const [ip, data] of llmRateLimits.entries()) {
+      for (const [key, data] of llmRateLimits.entries()) {
         if (now > data.resetTime) {
-          llmRateLimits.delete(ip);
+          llmRateLimits.delete(key);
         }
       }
     }
     
-    const client = getOpenAIClient();
+    const client = (deps.getClient || getOpenAIClient)();
     
     if (!client) {
       console.warn('[LLM] No API key configured, skipping moderation');
