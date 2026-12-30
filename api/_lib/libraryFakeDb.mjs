@@ -105,6 +105,13 @@ export function fakeDb({ missing = [], cascades = {}, rpcs = {} } = {}) {
         if (files.has(`${bucket}/${path}`)) return { error: { message: 'The resource already exists', statusCode: '409' } };
         files.set(`${bucket}/${path}`, body); return { error: null };
       },
+      info: async (path) => (files.has(`${bucket}/${path}`)
+        ? { data: { size: files.get(`${bucket}/${path}`).length }, error: null }
+        : { data: null, error: { message: 'Object not found', statusCode: '404' } }),
+      copy: async (from, to, { destinationBucket }) => {
+        if (files.has(`${destinationBucket}/${to}`)) return { error: { message: 'The resource already exists', statusCode: '409' } };
+        files.set(`${destinationBucket}/${to}`, files.get(`${bucket}/${from}`)); return { data: {}, error: null };
+      },
       remove: async (paths) => { paths.forEach((p) => files.delete(`${bucket}/${p}`)); return { error: null }; },
       getPublicUrl: (path) => ({ data: { publicUrl: `https://files.test/${bucket}/${path}` } }),
     }) },

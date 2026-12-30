@@ -22,7 +22,7 @@ export const JOB_TABLE = 'sample_provision_job';
 export const GENERAL_LIBRARIES = ['general_membership', 'other'];
 const LEASE_MS = 60000;
 const ROWS_PER_STEP = 50;
-const FILES_PER_STEP = 3;
+const FILES_PER_STEP = 10;
 const MAX_AUTOMATIC_ATTEMPTS = 3;
 const FAILED = 'Some sample content could not be created.';
 /** Postgres data exceptions (22) and constraint violations (23). */
@@ -190,26 +190,46 @@ const addBytes = async (db, tenantId, delta) => {
   if (error) console.warn('[libraryProvisioner] could not count storage:', error.message);
 };
 
-async function copyFile(db, tenantId, file, { checkStorage }) {
-  const unavailable = (reason) => ({ type: 'file', title: file.path.split('/').pop(), reason, path: file.path });
-  const source = await db.storage.from(LIBRARY_BUCKET).download(file.source);
-  if (source.error) {
-    if (/not.?found/i.test(source.error.message || '') || String(source.error.statusCode) === '404') {
-      return unavailable('The library file is missing');
+/**
+ * Copy library files into the workspace, several at once. Storage copies them
+ * itself, so no file passes through this server. Returns what was left out.
+ */
+async function copyFiles(db, tenantId, files, { checkStorage }) {
+  const library = db.storage.from(LIBRARY_BUCKET);
+  const left = [];
+  const leaveOut = (file, reason) => left.push({ type: 'file', title: file.path.split('/').pop(), reason, path: file.path });
+  const infos = await Promise.all(files.map((file) => library.info(file.source)));
+  const found = [];
+  infos.forEach(({ data, error }, index) => {
+    if (!error) found.push({ ...files[index], bytes: data.size || 0 });
+    else if (/object not found|nosuchkey/i.test(`${error.message} ${error.code}`)) leaveOut(files[index], 'The library file is missing');
+    else throw new Error(error.message || 'A file could not be read');
+  });
+  const fits = async (bytes) => (await checkStorage(tenantId, { fileSizeBytes: bytes })).ok;
+  let allowed = found;
+  if (found.length && !await fits(found.reduce((sum, file) => sum + file.bytes, 0))) {
+    // Near the limit: take the files that still fit, one by one.
+    allowed = [];
+    let planned = 0;
+    for (const file of found) {
+      if (await fits(planned + file.bytes)) { allowed.push(file); planned += file.bytes; } else leaveOut(file, 'The storage limit was reached');
     }
-    throw new Error(source.error.message || 'A file could not be read');
   }
-  const body = Buffer.from(await source.data.arrayBuffer());
-  const quota = await checkStorage(tenantId, { fileSizeBytes: body.length });
-  if (!quota.ok) return unavailable('The storage limit was reached');
   // Listed first, so a file can never exist without being removable.
-  await registerSamples(db, tenantId, { assets: [{ bucket: FILE_BUCKET, path: file.path, bytes: body.length }] });
-  const { error } = await db.storage.from(FILE_BUCKET).upload(file.path, body, { contentType: file.contentType, upsert: false });
-  if (!error) await addBytes(db, tenantId, body.length);
-  else if (!/exists|duplicate/i.test(`${error.message} ${error.error}`) && String(error.statusCode) !== '409') {
-    throw new Error(error.message || 'A file could not be copied');
-  }
-  return null;
+  await registerSamples(db, tenantId, { assets: allowed.map(({ path, bytes }) => ({ bucket: FILE_BUCKET, path, bytes })) });
+  let copied = 0;
+  const results = await Promise.allSettled(allowed.map(async (file) => {
+    const { error } = await library.copy(file.source, file.path, { destinationBucket: FILE_BUCKET });
+    if (!error) copied += file.bytes;
+    else if (!/exists|duplicate/i.test(`${error.message} ${error.error}`) && String(error.statusCode) !== '409') {
+      throw new Error(error.message || 'A file could not be copied');
+    }
+  }));
+  // Count what did arrive even if another copy failed; a retry will not count it again.
+  if (copied) await addBytes(db, tenantId, copied);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+  return left;
 }
 
 /** Take out the address of a file that could not be copied. */
@@ -326,12 +346,12 @@ export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = D
       const step = nextStep(job.operations, position);
       const found = [];
       if (step[0].kind === 'asset') {
-        for (const file of step) found.push(await copyFile(db, tenantId, file, { checkStorage }));
+        found.push(...await copyFiles(db, tenantId, step, { checkStorage }));
       } else {
         const failedFiles = skipped.map((entry) => entry.path).filter(Boolean);
         found.push(...await writeRows(db, tenantId, step[0].table, step, failedFiles));
       }
-      for (const entry of found.filter(Boolean)) {
+      for (const entry of found) {
         if (!skipped.some((s) => s.title === entry.title && s.reason === entry.reason)) skipped.push(entry);
       }
       position += step.length;
