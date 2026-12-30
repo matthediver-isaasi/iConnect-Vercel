@@ -155,6 +155,8 @@ export default async function handler(req, res) {
         userType: 'tenant_user',
         tenantUserId: result.tenantUser.id,
         tenantUserEmail: signup.email,
+        // Projects and other per-person tools are keyed on the sign-in identity.
+        identityId: result.identity?.id || result.tenantUser.identity_id || null,
         tenantId: result.tenant.id,
         email: signup.email,
       }, { req });

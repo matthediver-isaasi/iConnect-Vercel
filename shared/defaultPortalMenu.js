@@ -173,7 +173,8 @@ export const ADMIN_MENU_PERMISSIONS = Object.freeze([...new Set(
 /** Rows for `portal_menu`: top-level rows first, each with the children that hang off it. */
 export function buildDefaultPortalMenu(tenantId) {
   const row = (section, entry, order) => ({
-    tenant_id: tenantId, section, title: entry.title, url: entry.url, icon: entry.icon,
+    // The database requires an icon; links inside a group have none of their own.
+    tenant_id: tenantId, section, title: entry.title, url: entry.url, icon: entry.icon || 'Menu',
     feature_id: entry.featureId, display_order: order, link_type: 'internal',
     open_in_new_tab: false, is_active: true, parent_id: null,
   });

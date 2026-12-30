@@ -15,6 +15,10 @@ const memberExcluded = ['admin', 'system', 'crm', 'communication', 'sales', 'for
 test('rows carry the workspace, their section and their place', () => {
   const rows = buildDefaultPortalMenu('workspace-1');
   assert.ok(rows.flatMap((row) => [row, ...row.children]).every((row) => row.tenant_id === 'workspace-1'));
+  // Columns the database will not leave empty: one gap refuses a whole group of links.
+  for (const row of rows.flatMap((entry) => [entry, ...entry.children])) {
+    for (const column of ['title', 'icon', 'feature_id', 'section']) assert.ok(row[column], `${row.title}: ${column}`);
+  }
   const learning = rows.find((row) => row.section === 'admin' && row.title === 'Learning');
   assert.deepEqual(learning.children.map((row) => row.url),
     ['learning/overview', 'learning/courses', 'learning/learners', 'learning/settings', 'CPDCertificateTemplates']);
