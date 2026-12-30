@@ -129,8 +129,7 @@
 - [Synthetic renewal fixture authority](synthetic-renewal-fixture-authority.md) — BNMS counterfactual terms are fixture-only approval; reserved emails do not suppress transactional provider calls.
 - [Website first-content paths](website-critical-path.md) — metadata remount reuse differs from page authority; compare matched builds and separate dispatch from real-content timing.
 - [Survey score CSV contract](survey-score-csv-contract.md) — preserve historical raw scores; reject coercion-only answers without applying current survey ranges.
-- [About-me Job Title](about-me-job-title.md) — never show a placeholder in the Job Title input.
-- [Homepage canonical authority](homepage-canonical-authority.md) — explicit clearing beats legacy fallback; mutable selections cannot create cached permanent aliases.
+- [About-me Job Title](about-me-job-title.md) — never show a placeholder in the Job Title input. [Homepage canonical authority](homepage-canonical-authority.md): explicit clearing beats legacy fallback; no cached permanent aliases.
 - [Crawler semantic content](crawler-semantic-content.md) — unstyled crawler responses must retain complete public content and semantic headings, not flattened excerpts.
 - [Public bookmark loops](public-bookmark-query-loop.md) / [branding](public-branding-freshness.md) — guest 401s can blank carousels; fresh authority across serverless readers.
 - [Membership amendment policy](membership-amendment-policy.md) — approved mid-term changes cover collection, credit and refund, preserving purchase evidence and expiry by default.
@@ -197,3 +196,4 @@
 - [Storage bucket policies](private-storage-policy.md) — dashboard policies can open private or public buckets to anon writes; probe with the live anon key.
 - [/admin prefix routing](admin-prefix-routing.md) — only whole /admin segments and named retired addresses reach the admin route table.
 - [Email tracking certificates](email-tracking-certificates.md) — https tracking needs an explicit certificate request; some domain keys get 401 on it.
+- [Public status page scope](public-status-page-policy.md) — customer services only; a red membership reconciliation heartbeat may be record-only stages.

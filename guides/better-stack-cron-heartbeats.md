@@ -159,6 +159,37 @@ These queries do not prove heartbeat delivery; verify delivery in Better Stack.
 See `guides/membership-renewals-continuation.md` for deployment order,
 safeguards, and the complete verification runbook.
 
+## Public status page
+
+status.iconn.app shows only services customers use: Platform availability, Core
+services and Database. Do not add job heartbeats or internal health monitors
+(such as event invoicing recovery) to it; they alert privately. The three public
+monitors have a 180-second confirmation period, so a single missed check does
+not open an incident or mark a day down.
+
+## Membership invoice-payment run log
+
+Every authorised run of `/api/cron/reconcile-membership-invoice-payments` writes
+one cross-tenant `scheduled_task_log` row (`tenant_id` null, so it is not shown
+on a workspace's Scheduled Tasks screen). The row is inserted as `failed` /
+"Run did not finish" and completed at the end, so a run killed by the platform
+is still visible. `details` holds counts per stage, `deferred` invoices and
+errors as fixed codes plus internal ids; provider message text is never stored.
+Any error sends `/fail`, including a failed invoice load.
+
+```sql
+SELECT executed_at, status, summary, error_message, duration_ms, details
+FROM public.scheduled_task_log
+WHERE task_name = 'membership_payment_reconciliation'
+ORDER BY executed_at DESC
+LIMIT 20;
+```
+
+The job stops starting new invoices after 50 seconds. Each run starts one
+invoice further along each workspace's oldest-first queue, so newer invoices are
+not permanently cut off. Each table loads at most 500 invoices;
+`details.load_capped` names a table that hit that limit.
+
 ## Complete production cron inventory
 
 The table below is the complete 34-schedule inventory in `vercel.json`.

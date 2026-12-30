@@ -210,6 +210,9 @@ export async function refreshHistoricalInvoiceStatuses(db, dependencies = {}) {
     const updates = observations.map(({ row, patch, error: err }) => {
       if (err) {
         summary.errors++;
+        // Lookup type separates ID-list requests from invoice-number requests.
+        const key = `${row.xero_document_id ? 'by id' : 'by number'}|${err.message}`;
+        (summary.error_counts ||= {})[key] = (summary.error_counts[key] || 0) + 1;
         const failures = Math.min((row.accounting_status_failures || 0) + 1, 10);
         return { expected: expectedIdentity(row), patch: {
           accounting_status_error: String(err.message || 'Historical status refresh failed').slice(0, 500),
