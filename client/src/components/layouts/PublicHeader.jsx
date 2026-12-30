@@ -1417,8 +1417,9 @@ export default function PublicHeader() {
         `}</style>
       )}
       <header className={`bg-white ${secondaryBarBorderExplicitlyOff ? '' : 'shadow-sm'} sticky top-0 z-40 relative`}>
-        {/* Desktop: Overlapping Logo */}
-        {headerIconsConfig.logo && (
+        {/* Desktop: Overlapping Logo. A workspace without a logo image shows its
+            name inside the menu bar instead, where it cannot cover the links. */}
+        {headerIconsConfig.logo && hasLogoUrl && (
         <Link 
           to={logoHomePath}
           className="absolute z-50 hidden lg:block"
@@ -1429,34 +1430,19 @@ export default function PublicHeader() {
           data-testid="link-header-logo"
         >
           <div style={{ ...(hasLogoContainerStyles ? logoContainerStyle : {}), transition: logoShrinkTransition }}>
-            {hasLogoUrl ? (
-              <img
-                src={headerLogoUrl}
-                alt={tenantName}
-                style={{
-                  width: headerLogoWidth ? `${headerLogoWidth}px` : 'auto',
-                  height: `${activeLogoHeightPx}px`,
-                  maxWidth: headerLogoWidth ? `${headerLogoWidth}px` : 'none',
-                  maxHeight: `${activeLogoHeightPx}px`,
-                  objectFit: 'contain',
-                  display: 'block',
-                  transition: logoShrinkTransition
-                }}
-              />
-            ) : (
-              <span 
-                className="font-bold text-slate-900"
-                style={{
-                  fontSize: `${Math.min(activeLogoHeightPx * 0.4, 48)}px`,
-                  lineHeight: `${activeLogoHeightPx}px`,
-                  display: 'block',
-                  whiteSpace: 'nowrap',
-                  transition: logoShrinkTransition
-                }}
-              >
-                {tenantName}
-              </span>
-            )}
+            <img
+              src={headerLogoUrl}
+              alt={tenantName}
+              style={{
+                width: headerLogoWidth ? `${headerLogoWidth}px` : 'auto',
+                height: `${activeLogoHeightPx}px`,
+                maxWidth: headerLogoWidth ? `${headerLogoWidth}px` : 'none',
+                maxHeight: `${activeLogoHeightPx}px`,
+                objectFit: 'contain',
+                display: 'block',
+                transition: logoShrinkTransition
+              }}
+            />
           </div>
         </Link>
         )}
@@ -1497,8 +1483,16 @@ export default function PublicHeader() {
                 className="flex justify-between items-center"
                 style={{ height: `${combinedBarHeight}px` }}
               >
-                {/* Desktop spacer for floating logo */}
-                <div style={{ width: '210px' }}></div>
+                {/* Desktop spacer for floating logo, or the name when there is none */}
+                <div className="shrink-0 pr-4" style={{ width: '210px' }}>
+                  {headerIconsConfig.logo && !hasLogoUrl && (
+                    <Link to={logoHomePath} title={tenantName} data-testid="link-header-logo">
+                      <span className="line-clamp-2 break-words text-lg font-bold leading-tight text-slate-900">
+                        {tenantName}
+                      </span>
+                    </Link>
+                  )}
+                </div>
 
                 {/* Desktop Navigation */}
                 <nav className="flex items-center gap-8 h-full">
