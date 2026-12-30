@@ -1,6 +1,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext } from '../../_lib/tenantContext.js';
 import { getSessionTenantUser } from '../../_lib/session.js';
+import { isSalesDomain } from '../../../shared/salesHosts.js';
 import { webHosts } from '../../_lib/domainDnsStatus.js';
 import { registerDomainSafely, friendlyVercelError, isPlatformOwnedDomain, detachDomainFromProject } from '../../_lib/vercelDomains.js';
 
@@ -65,6 +66,10 @@ export function createAddTenantDomainHandler(dependencies = {}) {
 
   if (!cleanDomain.includes('.') || cleanDomain.includes(' ')) {
     return res.status(400).json({ error: 'Invalid domain format' });
+  }
+
+  if (isSalesDomain(cleanDomain)) {
+    return res.status(400).json({ error: 'This domain belongs to the platform and cannot be added.' });
   }
 
   if (isPlatformOwnedDomain(cleanDomain, platformDomain)) {

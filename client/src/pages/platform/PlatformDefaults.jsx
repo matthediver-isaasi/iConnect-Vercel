@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useToast } from '@/components/ui/use-toast';
 import { Loader2, Save, Shield } from 'lucide-react';
 import CookieConsentSettings from '@/components/admin/CookieConsentSettings';
+import SalesAnalyticsSettings from './SalesAnalyticsSettings';
 
 export default function PlatformDefaults() {
   const { toast } = useToast();
@@ -157,6 +158,7 @@ export default function PlatformDefaults() {
           </div>
         </CardContent>
       </Card>
+      <SalesAnalyticsSettings />
       <CookieConsentSettings platform />
     </div>
   );

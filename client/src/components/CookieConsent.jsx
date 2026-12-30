@@ -42,7 +42,7 @@ export default function CookieConsent() {
         if (branding?.branding?.slug && branding.branding.slug !== data.tenantSlug) return;
         initialRevision=data.revision;initialTenant=data.tenantId;initialActive=data.active;
         scope = `${data.tenantId}-${data.revision}`;
-        const analytics = data.active && data.config.analyticsEnabled && !/^\/(?:admin|platform)/i.test(location.pathname);
+        const analytics = data.active && data.config.analyticsEnabled && !/^\/(?:admin|platform|signup-verify)/i.test(location.pathname);
         const id = analytics ? data.ga4MeasurementId : null;
         const publish = () => {
           if (!runtime || disposed) return;

@@ -1,5 +1,6 @@
 import { supabase } from './database.js';
 import { evaluateTenantOverride } from './tenantHostGuard.js';
+import { isSalesDomain } from '../../shared/salesHosts.js';
 
 const tenantCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000;
@@ -31,6 +32,9 @@ export async function resolveTenantFromHost(hostname, { fresh = false } = {}) {
     console.error('[TenantResolver] Supabase client not initialized');
     return null;
   }
+
+  // isaasi.co.uk is the sales website: no workspace, whatever a domain field says.
+  if (isSalesDomain(hostname)) return null;
 
   const cacheKey = hostname.toLowerCase();
   const disableCache = /^(1|true|yes|on)$/i.test(String(process.env.DISABLE_SHORT_TTL_CACHE || '').trim());
@@ -164,6 +168,9 @@ export async function resolveTenantFromRequest(req, options = {}) {
     return null;
   }
   
+  // Nor may a ?tenant= or ?domain= override bring a workspace onto it.
+  if (isSalesDomain(getHostFromRequest(req))) return null;
+
   // Support explicit tenant identifier from query or body for embedded contexts
   let tenantParam = req.query?.tenant || req.body?.tenant || req.query?.slug;
   let domainParam = req.query?.domain;

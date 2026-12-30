@@ -25,7 +25,7 @@ export function disableTracking(id) {
 }
 export function trackConsentPage() {
   const path = location.pathname + location.search;
-  if (!allowed || !property || /^\/(?:admin|platform)/i.test(path) || lastPage === path) return;
+  if (!allowed || !property || /^\/(?:admin|platform|signup-verify)/i.test(path) || lastPage === path) return;
   lastPage = path;
   window.gtag?.('event','page_view',{send_to:property,page_path:path,page_title:document.title});
 }

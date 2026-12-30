@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { supabase } from './database.js';
 import { resolveTenantFromHost } from './tenantResolver.js';
 import { cachedRead } from './shortTtlCache.js';
+import { loadSalesConsent } from './salesConsent.js';
+import { isSalesDomain } from '../../shared/salesHosts.js';
 import { effectiveConsentConfig, consentComplete } from '../../shared/cookieConsent.js';
 
 export function consentHost(req) {
@@ -30,8 +32,10 @@ export async function loadConsentConfig(tenant, db = supabase) {
   const effective = effectiveConsentConfig(data?.value || {}, tenant?.settings?.cookie_consent || {}, tenant?.footer_config?.privacyPolicyUrl);
   return { effective, active: effective.enabled && effective.pilotTenantIds.includes(tenant?.id) && consentComplete(effective) };
 }
-export async function resolveConsentRequest(req) {
+export async function resolveConsentRequest(req, { db } = {}) {
   const host = consentHost(req);
+  // The sales website never takes its configuration from a workspace.
+  if (isSalesDomain(host)) return { host, ...await loadSalesConsent(db) };
   const tenant = await resolveTenantFromHost(host, { fresh: true });
   if (!tenant) throw new Error('Unknown workspace host');
   return { host, tenant, ...await loadConsentConfig(tenant) };
