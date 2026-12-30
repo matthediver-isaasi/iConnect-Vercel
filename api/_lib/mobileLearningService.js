@@ -27,11 +27,13 @@ import {
   mobileLearningUnavailable,
 } from './mobileLearningAccess.js';
 
+// A team login's response never told the app a member id, so naming the linked member
+// here makes the app reject the response. Member logins keep it (same as userId).
 function viewerScope(viewer) {
   return {
     tenantId: viewer.tenantId,
     userId: viewer.userId,
-    ...(viewer.memberId ? { memberId: viewer.memberId } : {}),
+    ...(viewer.memberId && !viewer.isTenantUser ? { memberId: viewer.memberId } : {}),
   };
 }
 

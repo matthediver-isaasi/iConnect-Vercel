@@ -78,6 +78,8 @@ Content-Type: application/json
 }
 ```
 
+`scope.userId` is the login's `user.id`. `scope.memberId` is sent for member logins only; team (administrator) logins omit it, even when a linked member record is used for learning.
+
 Use `stripe.publishableKey` with `<StripeProvider>` (reusing the same PaymentSheet component as Mobile Event Registration).
 
 ---
