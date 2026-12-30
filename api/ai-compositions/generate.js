@@ -91,13 +91,13 @@ function buildReferenceDiagnostics(styleReference, state) {
   };
 }
 
-/** Provider image call — gpt-image-1 via the shared OpenAI client. */
+/** Provider image call — the image model via the shared OpenAI client. */
 function makeGenerateImage(client) {
   return async ({ prompt, aspectRatio }) => {
     let result;
     try {
       result = await client.images.generate({
-        model: 'gpt-image-1',
+        model: 'gpt-image-2.6-flare',
         prompt,
         size: ASPECT_SIZES[aspectRatio] || ASPECT_SIZES.landscape,
         n: 1,
@@ -107,7 +107,7 @@ function makeGenerateImage(client) {
     }
     const b64 = result?.data?.[0]?.b64_json;
     if (!b64) throw new Error('Image generation returned no image.');
-    return { buffer: Buffer.from(b64, 'base64'), model: 'gpt-image-1' };
+    return { buffer: Buffer.from(b64, 'base64'), model: 'gpt-image-2.6-flare' };
   };
 }
 
@@ -701,7 +701,7 @@ async function handler(req, res) {
           validation_result: { ...validation, attempts },
           generation_metadata: {
             model: 'gpt-4o-mini',
-            imageModel: assetResults.length ? 'gpt-image-1' : undefined,
+            imageModel: assetResults.length ? 'gpt-image-2.6-flare' : undefined,
             creativity: options.creativity,
             mode: options.mode,
             attempts,

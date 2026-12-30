@@ -29,7 +29,7 @@ const IMAGE_OPS = new Set(['image_generation', 'image_edit']);
 /** Rough per-unit cost estimates (USD) — reported as ESTIMATES only. */
 export const COST_ESTIMATES = {
   textCall: 0.003,   // one gpt-4o-mini json call (avg prompt+completion)
-  image: 0.04,       // one gpt-image-1 image
+  image: 0.04,       // one generated image
   reviewCycle: 0.01, // one vision review pass
 };
 

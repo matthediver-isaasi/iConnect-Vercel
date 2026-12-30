@@ -123,13 +123,13 @@ function makeCallLlm(client) {
   };
 }
 
-/** Provider image call — gpt-image-1 via the shared OpenAI client (as V1). */
+/** Provider image call — the image model via the shared OpenAI client (as V1). */
 function makeGenerateImage(client) {
   return async ({ prompt, aspectRatio }) => {
     let result;
     try {
       result = await client.images.generate({
-        model: 'gpt-image-1',
+        model: 'gpt-image-2.6-flare',
         prompt,
         size: ASPECT_SIZES[aspectRatio] || ASPECT_SIZES.landscape,
         n: 1,
@@ -139,7 +139,7 @@ function makeGenerateImage(client) {
     }
     const b64 = result?.data?.[0]?.b64_json;
     if (!b64) throw new Error('Image generation returned no image.');
-    return { buffer: Buffer.from(b64, 'base64'), model: 'gpt-image-1' };
+    return { buffer: Buffer.from(b64, 'base64'), model: 'gpt-image-2.6-flare' };
   };
 }
 
@@ -561,7 +561,7 @@ export default async function handler(req, res) {
     }
 
     // ---- Visual proposal stage (Phase 6, design-first only) ----------------
-    // gpt-image-1 paints a desktop + mobile concept from the brief, brand,
+    // The image model paints a desktop + mobile concept from the brief, brand,
     // content plan and revision history; the images are stored as job
     // artefacts (tenant media library) and the job pauses for approval.
     if (stage === 'visual') {
@@ -879,7 +879,7 @@ export default async function handler(req, res) {
 
     // ---- Assets stage: fulfil image_request entries (Phase 5) --------------
     // Library-first when the request names an existing image, otherwise
-    // gpt-image-1 → storeGeneratedAsset (file_repository + ai_generated_asset,
+    // image model → storeGeneratedAsset (file_repository + ai_generated_asset,
     // tenant-owned). Per-asset failure isolation: failed requests keep their
     // brief, one retry pass; only REQUIRED failures hard-reject.
     if (stage === 'assets') {

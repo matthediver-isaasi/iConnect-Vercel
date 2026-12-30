@@ -6,7 +6,7 @@ import OpenAI from 'openai';
 import { ASPECT_SIZES } from './aiCompositionImages.js';
 
 export const TEXT_MODEL = 'gpt-6.1-sol';
-export const IMAGE_MODEL = 'gpt-image-1';
+export const IMAGE_MODEL = 'gpt-image-2.6-flare';
 
 export function createIndustryAi() {
   const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;

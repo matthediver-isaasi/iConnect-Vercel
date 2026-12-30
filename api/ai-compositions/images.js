@@ -47,7 +47,7 @@ async function generateImageBuffer(client, prompt, aspectRatio) {
   let result;
   try {
     result = await client.images.generate({
-      model: 'gpt-image-1',
+      model: 'gpt-image-2.6-flare',
       prompt,
       size: ASPECT_SIZES[aspectRatio] || ASPECT_SIZES.landscape,
       n: 1,
@@ -266,7 +266,7 @@ async function handler(req, res) {
         elementId,
         buffer,
         prompt,
-        model: 'gpt-image-1',
+        model: 'gpt-image-2.6-flare',
         aspectRatio,
         brief: effectiveBrief,
         parentAssetId,
@@ -311,7 +311,7 @@ async function handler(req, res) {
         memberId,
         compositionId: comp.id,
         operation: 'image_generation',
-        model: 'gpt-image-1',
+        model: 'gpt-image-2.6-flare',
         units: { images: 1 },
         dedupeHash: allowance.dedupeHash,
       });

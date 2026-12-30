@@ -23,7 +23,7 @@ export const IMAGE_ELEMENT_TYPES = ['image', 'generated_illustration'];
 
 export const IMAGE_ASPECTS = ['square', 'landscape', 'portrait'];
 
-/** Provider size map (OpenAI gpt-image-1 supported sizes). */
+/** Provider size map (sizes the OpenAI image models support). */
 export const ASPECT_SIZES = {
   square: '1024x1024',
   landscape: '1536x1024',

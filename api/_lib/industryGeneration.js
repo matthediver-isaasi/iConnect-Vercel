@@ -41,7 +41,8 @@ async function callProvider(db, ai, kind, request) {
     await usage('failed');
     console.error('[industry generation] provider', error.status || '', error.message);
     // A refused request is about this step only.
-    if (error.status === 400) throw new LibraryError('The AI service refused this request.');
+    // The reason is shown to the platform owner: without it a retired model looks like bad content.
+    if (error.status === 400) throw new LibraryError(`The AI service refused this request: ${String(error.message || 'no reason given').slice(0, 200)}`);
     throw new ProviderDown('The AI service is unavailable. Nothing was lost: continue the run later.');
   }
 }
