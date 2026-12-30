@@ -501,3 +501,17 @@ test('a report emails only the other side’s message, read through the owned co
   assert.equal((await request(f, 'report', values, 'POST')).statusCode, 404);
   assert.equal(sent.length, 1);
 });
+
+test('an offensive message is refused before it is saved; an unavailable check lets it through', async () => {
+  const f = fixture(true);
+  const values = { threadId: THREAD, text: 'abuse', clientMessageId: INTENT };
+  f.deps.moderation = async () => ({ results: [{ categories: { harassment: true } }] });
+  const refused = await request(f, 'send', values, 'POST');
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.body.code, 'EVENT_MESSAGING_CONTENT_BLOCKED');
+  assert.equal(f.rpcCalls.some((c) => c.name === 'event_messaging_send'), false);
+  f.deps.moderation = async () => ({ results: [{ categories: { violence: true } }] });
+  assert.equal((await request(f, 'send', values, 'POST')).statusCode, 200);
+  f.deps.moderation = async () => { throw new Error('down'); };
+  assert.equal((await request(f, 'send', values, 'POST')).statusCode, 200);
+});

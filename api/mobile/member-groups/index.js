@@ -95,15 +95,15 @@ async function handler(req, res, deps = {}) {
       } else if (action === 'express-vacancy-interest') {
         data = await expressMobileVacancyInterest(db, viewer, body, now);
       } else if (action === 'create-forum-thread') {
-        data = await createMobileGroupForumThread(db, viewer, body, now);
+        data = await createMobileGroupForumThread(db, viewer, body, now, { moderation: deps.moderation });
       } else if (action === 'reply-forum-thread') {
-        data = await replyMobileGroupForumThread(db, viewer, body, now);
+        data = await replyMobileGroupForumThread(db, viewer, body, now, { moderation: deps.moderation });
       } else if (action === 'request-connection') {
         data = await requestMobileGroupConnection(db, viewer, body, now);
       } else if (action === 'respond-connection') {
         data = await respondMobileGroupConnection(db, viewer, body, now);
       } else if (action === 'send-connection-message') {
-        data = await sendMobileGroupConnectionMessage(db, viewer, body, now);
+        data = await sendMobileGroupConnectionMessage(db, viewer, body, now, { moderation: deps.moderation });
       } else if (action === 'connect-by-qr') {
         data = await connectMobileGroupByQr(db, viewer, body, now);
       } else if (action === 'disconnect-connection') {

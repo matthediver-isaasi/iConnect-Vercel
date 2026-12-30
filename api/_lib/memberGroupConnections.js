@@ -3,6 +3,7 @@ import {
   memberGroupsError,
   memberGroupsUnavailable,
 } from './mobileMemberGroupsAccess.js';
+import { CONTENT_BLOCKED_MESSAGE, isOffensive } from './contentModeration.js';
 import {
   encryptConnectionText,
   decryptConnectionText,
@@ -18,7 +19,7 @@ const MAX_MESSAGE_LENGTH = 3500;
 const MAX_STORED_CIPHERTEXT_LENGTH = 5000;
 const PREVIEW_LENGTH = 160;
 export const CONNECTION_CHAT_PRIVACY_NOTICE =
-  'Messages are private between you and this member and are encrypted in storage. Please avoid sharing sensitive personal or financial information.';
+  'Messages are private between you and this member, are encrypted in storage and are automatically checked for offensive content. Please avoid sharing sensitive personal or financial information.';
 
 export function isMissingConnectionsRelationError(error) {
   if (!error) return false;
@@ -1045,7 +1046,7 @@ export async function loadReportableConnectionMessage(db, viewer, group, isJoine
   return { id: message.id, senderMemberId: message.sender_member_id, content, createdAt: message.created_at };
 }
 
-export async function sendGroupConnectionMessage(db, viewer, group, isJoined, body = {}, now) {
+export async function sendGroupConnectionMessage(db, viewer, group, isJoined, body = {}, now, deps = {}) {
   assertJoinedMemberViewer(viewer, isJoined);
   const connectionId = assertUuid(body.connectionId, 'connectionId');
   const rawContent = typeof body.content === 'string' ? body.content.trim() : '';
@@ -1088,6 +1089,9 @@ export async function sendGroupConnectionMessage(db, viewer, group, isJoined, bo
 
   const otherId = archiveState.otherId;
   await assertTargetIsActiveGroupMember(db, viewer.tenantId, group.id, otherId, nowMs);
+  if (await isOffensive({ text: rawContent }, deps.moderation)) {
+    throw memberGroupsError(400, CONTENT_BLOCKED_MESSAGE, MEMBER_GROUPS_ERROR_CODES.CONTENT_BLOCKED);
+  }
 
   let encryptedContent;
   let encryptedPreview;

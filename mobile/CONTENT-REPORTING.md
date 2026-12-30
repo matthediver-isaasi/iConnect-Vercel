@@ -101,7 +101,18 @@ Never show success unless the response says `reported: true`.
 
 ## What happens to a report
 
-It is emailed to hello@isaasi.co.uk with the organisation, the reporter, the author and the reported text. Nothing is stored in the app or the database, and reported content is not hidden automatically. Someone at isaasi must act on each one, promptly (Apple expects about 24 hours), with the organisation.
+It is emailed to hello@isaasi.co.uk with the organisation, the reporter, the author and the reported text. Nothing is stored in the app or the database, and reported content is not hidden automatically. The automatic check above does not replace reporting; if the checking service is unavailable, content is accepted. Someone at isaasi must act on each one, promptly (Apple expects about 24 hours), with the organisation.
+
+## Automatic offensive-content check
+
+The server now checks new forum threads and replies, connection messages and event chat messages before saving them. A refused item returns `400`:
+
+| Endpoint | `code` |
+|---|---|
+| `/api/mobile/member-groups` (`create-forum-thread`, `reply-forum-thread`, `send-connection-message`) | `MEMBER_GROUPS_CONTENT_BLOCKED` |
+| `/api/event-messaging` (`send`) | `EVENT_MESSAGING_CONTENT_BLOCKED` |
+
+Show the `error` text from the response, keep what the person typed so they can reword it, and do not show the message as sent or offer a plain "Retry" (the same text will be refused again). In event chat, use a new `clientMessageId` for the reworded message.
 
 ## Test before submitting
 
@@ -109,9 +120,10 @@ It is emailed to hello@isaasi.co.uk with the organisation, the reporter, the aut
 2. Your own messages have no Report control.
 3. Aeroplane mode: an error, no success message, text kept.
 4. Block a member, then report a message from the archived chat.
+5. Send something clearly abusive in each place: it is refused and the text stays in the box.
 
 ## Suggested App Review note
 
-> iConnect Aire is used by verified members of organisations. In a member group forum or a chat, long-press a post or message (or use its "…" menu) and choose Report. In a member connection chat, the conversation menu also offers Block. Reports are reviewed by our support team at hello@isaasi.co.uk.
+> iConnect Aire is used by verified members of organisations. Posts and messages are automatically checked for offensive content before they are saved. In a member group forum or a chat, long-press a post or message (or use its "…" menu) and choose Report. In a member connection chat, the conversation menu also offers Block. Reports are reviewed by our support team at hello@isaasi.co.uk.
 
 Give the reviewer a demo account that is in a group with a forum, an existing connection with messages, and an event chat.

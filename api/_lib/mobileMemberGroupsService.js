@@ -30,6 +30,7 @@ import {
   setGroupConnectionVisibility,
 } from './memberGroupConnections.js';
 import { readReport, sendContentReport } from './contentReports.js';
+import { CONTENT_BLOCKED_MESSAGE, isOffensive } from './contentModeration.js';
 import { resolveViewerTicketQrForGroup } from './memberGroupTicketQr.js';
 import { recordMemberGroupActivity } from './memberGroupActivity.js';
 import {
@@ -1834,7 +1835,13 @@ export async function reportMobileConnectionMessage(db, viewer, body = {}, now =
   return { memberGroupsV1: true, groupId: group.id, ...sent };
 }
 
-export async function createMobileGroupForumThread(db, viewer, body = {}, now = new Date()) {
+async function assertAcceptable(text, deps) {
+  if (await isOffensive({ text }, deps.moderation)) {
+    throw memberGroupsError(400, CONTENT_BLOCKED_MESSAGE, MEMBER_GROUPS_ERROR_CODES.CONTENT_BLOCKED);
+  }
+}
+
+export async function createMobileGroupForumThread(db, viewer, body = {}, now = new Date(), deps = {}) {
   if (!viewer.memberId) {
     throw memberGroupsError(
       403,
@@ -1870,6 +1877,8 @@ export async function createMobileGroupForumThread(db, viewer, body = {}, now = 
       MEMBER_GROUPS_ERROR_CODES.INVALID_REQUEST,
     );
   }
+
+  await assertAcceptable(`${title}\n${content}`, deps);
 
   const { data: thread, error: threadError } = await db
     .from('forum_thread')
@@ -1929,7 +1938,7 @@ export async function createMobileGroupForumThread(db, viewer, body = {}, now = 
   };
 }
 
-export async function replyMobileGroupForumThread(db, viewer, body = {}, now = new Date()) {
+export async function replyMobileGroupForumThread(db, viewer, body = {}, now = new Date(), deps = {}) {
   if (!viewer.memberId) {
     throw memberGroupsError(
       403,
@@ -1997,6 +2006,8 @@ export async function replyMobileGroupForumThread(db, viewer, body = {}, now = n
       );
     }
   }
+
+  await assertAcceptable(content, deps);
 
   const { data: post, error: postError } = await db
     .from('forum_post')
@@ -2073,9 +2084,9 @@ export async function respondMobileGroupConnection(db, viewer, body = {}, now = 
   return respondGroupConnection(db, viewer, group, isJoined, body, now);
 }
 
-export async function sendMobileGroupConnectionMessage(db, viewer, body = {}, now = new Date()) {
+export async function sendMobileGroupConnectionMessage(db, viewer, body = {}, now = new Date(), deps = {}) {
   const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
-  return sendGroupConnectionMessage(db, viewer, group, isJoined, body, now);
+  return sendGroupConnectionMessage(db, viewer, group, isJoined, body, now, deps);
 }
 
 export async function connectMobileGroupByQr(db, viewer, body = {}, now = new Date()) {

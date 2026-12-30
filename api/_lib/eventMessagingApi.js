@@ -8,6 +8,7 @@ import { realtimeConfig, signHs256Jwt } from './printHubProtocol.js';
 import { eventMessagingAnswers } from './eventMessagingAnswers.js';
 import { enrichMessagingAvatars } from './eventMessagingAvatars.js';
 import { readReport, sendContentReport } from './contentReports.js';
+import { CONTENT_BLOCKED_MESSAGE, isOffensive } from './contentModeration.js';
 
 const GET_ACTIONS = new Set(['capabilities', 'events', 'summary', 'threads', 'own-thread', 'messages', 'realtime-token', 'saved-answers']);
 export function createEventMessagingHandler(defaults) {
@@ -83,6 +84,9 @@ export function createEventMessagingHandler(defaults) {
         if (typeof input.text !== 'string' || !input.text.trim() || input.text.trim().length > 4000 ||
             typeof input.clientMessageId !== 'string' || !MESSAGE_UUID.test(input.clientMessageId)) {
           throw messagingError(400, 'A message of 1–4,000 characters and a UUID clientMessageId are required');
+        }
+        if (await isOffensive({ text: input.text.trim() }, deps.moderation)) {
+          throw messagingError(400, CONTENT_BLOCKED_MESSAGE, 'EVENT_MESSAGING_CONTENT_BLOCKED');
         }
         data = await messagingRpc(deps.db, 'event_messaging_send', {
           ...base, p_member: member, p_thread: threadId, p_sender_role: view,

@@ -61,6 +61,7 @@ export const AIRE_PRIVACY = {
       [
         'Vercel (server functions in the United States) and Supabase (database and file storage in Germany).',
         'Stripe for card payments.',
+        'OpenAI to check posts and messages automatically for offensive content.',
         'Apple and Google to deliver notifications and distribute the app.',
         'Mux for hosted video.',
         'Email delivery providers.',
