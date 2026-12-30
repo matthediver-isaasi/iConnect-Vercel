@@ -110,7 +110,7 @@ export async function resolveMobileNewsViewer(req, {
 
   return {
     tenantId,
-    userId: String(user.id || session.data.tenantUserId || ''),
+    userId: String(session.data.tenantUserId || user.id || ''),
     memberId: null,
     roleId: null,
     isPrivileged: true,

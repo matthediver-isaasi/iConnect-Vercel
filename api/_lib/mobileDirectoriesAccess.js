@@ -131,7 +131,7 @@ export async function resolveMobileDirectoriesViewer(req, {
 
   await assertMobileDestinationEnabled(db, tenantId, 'directories', session);
 
-  const tenantUserId = String(user.id || session.data.tenantUserId || '');
+  const tenantUserId = String(session.data.tenantUserId || user.id || '');
   return {
     tenantId,
     userId: tenantUserId,

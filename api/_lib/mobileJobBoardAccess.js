@@ -111,7 +111,7 @@ export async function resolveMobileJobBoardViewer(req, {
 
   return {
     tenantId,
-    userId: String(user.id || session.data.tenantUserId || ''),
+    userId: String(session.data.tenantUserId || user.id || ''),
     memberId: null,
     email: typeof user.email === 'string' ? user.email.trim() : null,
     roleId: null,

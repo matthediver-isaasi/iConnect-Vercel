@@ -113,7 +113,7 @@ export async function resolveMobileEventsViewer(req, {
   } else {
     isTenantUser = true;
     isPrivileged = true;
-    userId = String(user.id || session.data.tenantUserId || '');
+    userId = String(session.data.tenantUserId || user.id || '');
     const userEmail = (typeof user.email === 'string' && user.email.trim())
       || (typeof session.data.tenantUserEmail === 'string' && session.data.tenantUserEmail.trim())
       || null;
