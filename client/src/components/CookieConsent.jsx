@@ -9,11 +9,14 @@ import { consentState } from '../lib/consentState.js';
 import { disableTracking, enableTracking, trackConsentPage, clearTrackingStorage } from '../lib/consentTracking.js';
 import { isPlatformScreen } from '../lib/iconnectBrand.js';
 import { isEmbeddedFormFrame } from '../lib/embeddedFormConsent.js';
+import { useCookieConsent } from '../hooks/useCookieConsent.js';
+import { isSalesDomain } from '../../../shared/salesHosts.js';
 
 export default function CookieConsent() {
   const branding = useTenantBranding();
   const [ready,setReady] = useState(false);
   const [links,setLinks]=useState({});
+  const { hasActed } = useCookieConsent();
   useEffect(() => {
     // The host page owns consent UI. Keep optional consent denied in form
     // iframes and avoid a second SDK, tracking session, or storage poller.
@@ -143,7 +146,7 @@ export default function CookieConsent() {
   },[branding?.tenantSlug]);
   if (isEmbeddedFormFrame() || !ready) return null;
   return <><CookieBanner /><CookiePreferences /><RecallButton />
-    {links.privacy && <nav aria-label="Privacy policies" className="fixed bottom-2 right-2 z-[9999] rounded bg-white p-2 text-sm text-slate-900 shadow">
+    {links.privacy && !(hasActed && isSalesDomain(location.hostname)) && <nav aria-label="Privacy policies" className="fixed bottom-2 right-2 z-[9999] rounded bg-white p-2 text-sm text-slate-900 shadow">
       <a className="underline" href={links.privacy}>Privacy policy</a>
     </nav>}
   </>;

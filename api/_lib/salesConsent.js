@@ -5,19 +5,12 @@
  */
 import { supabase } from './database.js';
 import { cachedRead } from './shortTtlCache.js';
-import { CONSENT_DEFAULTS, validateConsentOverrides } from '../../shared/cookieConsent.js';
+import { CONSENT_DEFAULTS } from '../../shared/cookieConsent.js';
+import { PRIVACY_PATH } from '../../shared/salesPrivacy.js';
 import { SALES_ANALYTICS_KEY, isMeasurementId } from '../../shared/salesAnalytics.js';
 
 // isaasi's own workspace only holds the visitors' consent records; its settings are never read.
 const RECORD_HOLDER_SLUG = 'isaasi';
-
-function privacyLink(value) {
-  try {
-    return validateConsentOverrides({ privacyUrl: String(value || '').trim() }).privacyUrl;
-  } catch {
-    return '';
-  }
-}
 
 export async function loadSalesConsent(db = supabase) {
   const read = async () => {
@@ -41,7 +34,8 @@ export async function loadSalesConsent(db = supabase) {
       enabled: active,
       analyticsEnabled: active,
       description: 'Necessary storage keeps this website working. With your permission we also use Google Analytics to see how the website is used.',
-      privacyUrl: privacyLink(value.privacyUrl),
+      privacyUrl: PRIVACY_PATH,
+      cookieUrl: `${PRIVACY_PATH}#cookies`,
     },
   };
 }

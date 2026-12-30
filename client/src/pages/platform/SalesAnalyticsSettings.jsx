@@ -16,21 +16,18 @@ export default function SalesAnalyticsSettings() {
   useEffect(() => {
     fetch(`/api/platform/preferences?key=${SALES_ANALYTICS_KEY}`, { credentials: 'include' })
       .then(async (response) => {
-        if (response.status === 404) return setValue({ measurementId: '', privacyUrl: '' });
+        if (response.status === 404) return setValue({ measurementId: '' });
         if (!response.ok) throw new Error('load failed');
         const saved = (await response.json()).value || {};
-        setValue({ measurementId: saved.measurementId || '', privacyUrl: saved.privacyUrl || '' });
+        setValue({ measurementId: saved.measurementId || '' });
       })
       .catch(() => setFailed(true));
   }, []);
 
   const save = async () => {
-    const next = { measurementId: value.measurementId.trim().toUpperCase(), privacyUrl: value.privacyUrl.trim() };
+    const next = { measurementId: value.measurementId.trim().toUpperCase() };
     if (next.measurementId && !isMeasurementId(next.measurementId)) {
       return toast({ title: 'Check the measurement ID', description: 'It should look like G-XXXXXXXXXX.', variant: 'destructive' });
-    }
-    if (next.privacyUrl && !/^(https:\/\/|\/(?!\/))\S*$/.test(next.privacyUrl)) {
-      return toast({ title: 'Check the privacy policy link', description: 'Use a full https:// address.', variant: 'destructive' });
     }
     setSaving(true);
     try {
@@ -62,12 +59,6 @@ export default function SalesAnalyticsSettings() {
           <Label htmlFor="sales-ga4">GA4 measurement ID</Label>
           <Input id="sales-ga4" placeholder="G-XXXXXXXXXX" disabled={!value} value={value?.measurementId || ''}
             onChange={(event) => setValue({ ...value, measurementId: event.target.value })} data-testid="input-sales-ga4" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="sales-privacy">Privacy policy link</Label>
-          <Input id="sales-privacy" placeholder="https://…" disabled={!value} value={value?.privacyUrl || ''}
-            onChange={(event) => setValue({ ...value, privacyUrl: event.target.value })} data-testid="input-sales-privacy" />
-          <p className="text-sm text-muted-foreground">Shown with the cookie banner. UK rules expect visitors to be able to read one.</p>
         </div>
         <Button onClick={save} disabled={!value || saving} data-testid="button-save-sales-analytics">
           {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}

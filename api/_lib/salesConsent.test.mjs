@@ -25,11 +25,11 @@ const request = (host) => ({ headers: { host } });
 
 test('isaasi.co.uk uses only the platform measurement ID', async () => {
   for (const host of ['isaasi.co.uk', 'www.isaasi.co.uk']) {
-    const db = fakeDb({ measurementId: 'G-ISAASI1234', privacyUrl: 'https://example.org/privacy' });
+    const db = fakeDb({ measurementId: 'G-ISAASI1234' });
     const context = await resolveConsentRequest(request(host), { db });
     assert.equal(context.active, true);
     assert.equal(context.tenant.settings.ga4_measurement_id, 'G-ISAASI1234');
-    assert.equal(context.effective.privacyUrl, 'https://example.org/privacy');
+    assert.equal(context.effective.privacyUrl, '/iconnect/privacy');
     // No workspace settings are read at all.
     assert.deepEqual(db.reads.sort(), ['platform_preferences:value', 'tenant:id']);
   }
