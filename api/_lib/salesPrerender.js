@@ -12,6 +12,11 @@ const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
 const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const block = (tag, text) => `<${tag}>${escape(text)}</${tag}>`;
 
+const storyParts = (study) => [
+  ...[['The challenge', study.challenge], ['The change', study.change], ['The impact', study.impact]].filter(([, x]) => x).map(([t, x]) => block('h3', t) + block('p', x)),
+  ...(study.stats || []).map((s) => block('p', `${s.value} ${s.label}`)),
+];
+
 const requestPath = (req) => {
   const host = String(getHostFromRequest(req) || '').toLowerCase().split(':')[0];
   return HOSTS.has(host) || isSalesDomain(host) ? String(req.query?.path || '/').split('?')[0] : null;
@@ -43,7 +48,7 @@ export function caseStudyPageHtml(studies, slug, storyHtml = () => '') {
   if (!slug) {
     return page({ title: CASE_STUDIES_TITLE, description: CASE_STUDIES_DESCRIPTION, url: `${SALES_ORIGIN}${CASE_STUDIES_PATH}` }, [
       block('h1', 'Real organisations. Real impact.'), block('p', CASE_STUDIES_DESCRIPTION),
-      ...studies.map((s) => `<h2><a href="${SALES_ORIGIN}${caseStudyPath(s.slug)}">${escape(s.headline)}</a></h2>${block('p', `${s.organisationName}. ${s.summary}`)}`),
+      ...studies.map((s) => `<h2><a href="${SALES_ORIGIN}${caseStudyPath(s.slug)}">${escape(s.headline)}</a></h2>${block('p', `${s.organisationName}. ${s.summary}`)}${storyParts(s).join('')}`),
     ]);
   }
   const study = studies.find((s) => s.slug === slug);

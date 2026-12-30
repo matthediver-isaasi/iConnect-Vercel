@@ -1,11 +1,11 @@
 /**
  * Platform-owner management of customer case studies.
  * GET  -> every case study
- * POST { action: 'save' | 'delete' | 'upload_url', ... }
+ * POST { action: 'save' | 'reorder' | 'delete' | 'upload_url', ... }
  */
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
-import { CaseStudyError, deleteStudy, loadAdminStudies, saveStudy, signUpload } from '../../_lib/caseStudies.js';
+import { CaseStudyError, deleteStudy, loadAdminStudies, reorderStudies, saveStudy, signUpload } from '../../_lib/caseStudies.js';
 
 export function createPlatformCaseStudiesHandler({ db = supabase, getOwner = getSessionPlatformOwner } = {}) {
   return async function handler(req, res) {
@@ -17,6 +17,7 @@ export function createPlatformCaseStudiesHandler({ db = supabase, getOwner = get
       if (req.method === 'GET') return res.status(200).json({ studies: await loadAdminStudies(db) });
       const body = req.body || {};
       if (body.action === 'save') return res.status(200).json({ id: await saveStudy(db, body, { by: owner.email }) });
+      if (body.action === 'reorder') { await reorderStudies(db, body); return res.status(200).json({ reordered: true }); }
       if (body.action === 'delete') { await deleteStudy(db, body.id); return res.status(200).json({ deleted: true }); }
       if (body.action === 'upload_url') return res.status(200).json(await signUpload(db, body));
       return res.status(400).json({ error: 'Unknown action' });

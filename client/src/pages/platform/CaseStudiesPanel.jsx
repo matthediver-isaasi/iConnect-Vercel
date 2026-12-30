@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +14,7 @@ import SimpleRichTextEditor from '@/components/SimpleRichTextEditor';
 import { caseStudyPath, MAX_STATS, readStudy, slugify } from '@shared/caseStudies.js';
 
 const API = '/api/platform/case-studies';
-const NEW = { organisationName: '', stats: [], videoShape: 'portrait', featured: false, published: false, displayOrder: 0 };
+const NEW = { organisationName: '', stats: [], videoShape: 'portrait', videoSide: 'left', published: false };
 
 async function call(body) {
   const response = await fetch(API, body ? { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'include' });
@@ -76,6 +79,12 @@ function Editor({ study, onDone, onCancel }) {
             <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
           </select>
         </div>
+        <div className="space-y-1">
+          <Label htmlFor="case-videoSide">Video position</Label>
+          <select id="case-videoSide" data-testid="select-case-video-side" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={draft.videoSide} onChange={(e) => set('videoSide', e.target.value)}>
+            <option value="left">Left</option><option value="right">Right</option>
+          </select>
+        </div>
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="case-videoCaption">Video caption</Label><Input {...field('videoCaption')} /></div>
       </div>
       {FILES.map(([key, label, accept]) => (
@@ -95,15 +104,9 @@ function Editor({ study, onDone, onCancel }) {
       </div>
       <div className="space-y-1"><Label htmlFor="case-seoTitle">SEO title</Label><Input {...field('seoTitle')} maxLength={80} /></div>
       <div className="space-y-1"><Label htmlFor="case-seoDescription">SEO description</Label><Textarea rows={2} maxLength={200} {...field('seoDescription')} /></div>
-      <div className="space-y-1">
-        <Label htmlFor="case-displayOrder">Display order (lowest first)</Label>
-        <Input id="case-displayOrder" type="number" className="w-32" value={draft.displayOrder} onChange={(e) => set('displayOrder', Number.parseInt(e.target.value, 10) || 0)} />
-      </div>
-      {[['published', 'Published on the website'], ['featured', 'Featured story']].map(([key, label]) => (
-        <label key={key} className="flex items-center gap-2 text-sm">
-          <Checkbox data-testid={`case-${key}`} checked={draft[key]} onCheckedChange={(v) => set(key, v === true)} />{label}
-        </label>
-      ))}
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox data-testid="case-published" checked={draft.published} onCheckedChange={(v) => set('published', v === true)} />Published on the website
+      </label>
       {(failure || problem) && <p className="text-sm text-destructive" role="alert">{failure || problem}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" data-testid="button-save-case-study" disabled={Boolean(busy || problem)} onClick={() => run('save', async () => { await call({ action: 'save', study: draft }); onDone(); })}>
@@ -121,18 +124,55 @@ function Editor({ study, onDone, onCancel }) {
   );
 }
 
+function Row({ study, disabled, onEdit }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: study.id, disabled });
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`flex items-center gap-3 bg-card py-3 ${isDragging ? 'relative z-10 shadow-md' : ''}`} data-testid={`row-case-${study.slug}`}>
+      <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move ${study.organisationName}`}
+        className="cursor-grab touch-none rounded p-1 text-muted-foreground" data-testid={`drag-case-${study.slug}`}>
+        <GripVertical className="h-4 w-4" />
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{study.organisationName}</p>
+        <p className="text-sm text-muted-foreground">{study.headline}</p>
+      </div>
+      <Badge variant="outline">{study.published ? 'Published' : 'Draft'}</Badge>
+      <Button type="button" variant="outline" size="sm" data-testid={`button-edit-case-${study.slug}`} onClick={onEdit}>Edit</Button>
+    </li>
+  );
+}
+
 export default function CaseStudiesPanel() {
   const [studies, setStudies] = useState(null);
   const [failure, setFailure] = useState('');
   const [editing, setEditing] = useState(null);
+  const [ordering, setOrdering] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const load = () => call().then((json) => { setStudies(json.studies); setFailure(''); }).catch((error) => setFailure(error.message));
   useEffect(() => { load(); }, []);
+
+  async function reorder({ active, over }) {
+    if (!over || active.id === over.id) return;
+    const previous = studies.map((s) => s.id);
+    const next = arrayMove(studies, previous.indexOf(active.id), previous.indexOf(over.id));
+    setStudies(next); setOrdering(true); setFailure('');
+    try {
+      await call({ action: 'reorder', ids: next.map((s) => s.id), previous });
+    } catch (error) {
+      await load(); // show what is really saved
+      setFailure(error.message);
+    } finally { setOrdering(false); }
+  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Case Studies</CardTitle>
-        <CardDescription>Customer stories on the public website. Uploaded files can be opened by anyone with the link, including files for drafts.</CardDescription>
+        <CardDescription>Customer stories on the public website, shown in the order below. Drag to reorder. Uploaded files can be opened by anyone with the link, including files for drafts.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {failure && <p className="text-sm text-destructive" role="alert">{failure}</p>}
@@ -141,21 +181,14 @@ export default function CaseStudiesPanel() {
         ) : studies && (
           <>
             <Button type="button" data-testid="button-new-case-study" onClick={() => setEditing(NEW)}>Add case study</Button>
-            <ul className="divide-y">
-              {studies.map((study) => (
-                <li key={study.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div>
-                    <p className="font-semibold">{study.organisationName}</p>
-                    <p className="text-sm text-muted-foreground">{study.headline}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {study.featured && <Badge>Featured</Badge>}
-                    <Badge variant="outline">{study.published ? 'Published' : 'Draft'}</Badge>
-                    <Button type="button" variant="outline" size="sm" data-testid={`button-edit-case-${study.slug}`} onClick={() => setEditing(study)}>Edit</Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
+              <SortableContext items={studies.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+                <ul className="divide-y">
+                  {studies.map((study) => <Row key={study.id} study={study} disabled={ordering} onEdit={() => setEditing(study)} />)}
+                </ul>
+              </SortableContext>
+            </DndContext>
+            <p className="text-xs text-muted-foreground" role="status">{ordering ? 'Saving the order…' : ''}</p>
           </>
         )}
         {!studies && !failure && <Loader2 className="h-6 w-6 animate-spin" />}

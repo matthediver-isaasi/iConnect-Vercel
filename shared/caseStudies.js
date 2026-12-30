@@ -35,7 +35,7 @@ export function studyFromRow(row) {
   return {
     ...Object.fromEntries(TEXT_FIELDS.map(([key, column]) => [key, row[column] || ''])),
     id: row.id, stats: row.stats || [], videoShape: row.video_shape || 'portrait',
-    featured: row.featured === true, published: row.published === true, displayOrder: row.display_order || 0, revision: row.revision,
+    videoSide: row.video_side === 'right' ? 'right' : 'left', published: row.published === true, revision: row.revision,
   };
 }
 
@@ -63,19 +63,8 @@ export function readStudy(study = {}) {
   }
   Object.assign(row, {
     stats, video_shape: study.videoShape === 'landscape' ? 'landscape' : 'portrait',
-    featured: study.featured === true, published: study.published === true,
-    display_order: Number.isInteger(study.displayOrder) ? study.displayOrder : 0,
+    video_side: study.videoSide === 'right' ? 'right' : 'left', published: study.published === true,
   });
   if (row.published && (!row.headline || !row.summary)) return { error: 'Before publishing, add a headline and a short summary' };
-  if (row.featured && !row.published) return { error: 'Only a published case study can be featured' };
   return { row };
-}
-
-export const thumbnailFor = (study) => study.thumbnailUrl || study.posterUrl
-  || (study.videoPlaybackId ? `https://image.mux.com/${study.videoPlaybackId}/thumbnail.jpg?width=640&height=360&fit_mode=smartcrop` : '');
-
-/** The featured story (or the first), then the rest in display order. */
-export function arrange(studies) {
-  const featured = studies.find((s) => s.featured) || studies[0] || null;
-  return { featured, others: studies.filter((s) => s !== featured) };
 }
