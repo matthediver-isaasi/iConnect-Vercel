@@ -9,6 +9,7 @@ import { BookOpen, Loader2, LogOut, Shield, Settings, Users, Building2, Sliders,
 import RoleTemplatesEditor from './RoleTemplatesEditor';
 import TenantManagement from './TenantManagement';
 import TenantProvisioning from './TenantProvisioning';
+import IndustryContentLibrary from './IndustryContentLibrary';
 import PlatformDefaults from './PlatformDefaults';
 import HelpArticlesEditor from './HelpArticlesEditor';
 import HelpAiPersonaEditor from './HelpAiPersonaEditor';
@@ -206,8 +207,9 @@ export default function PlatformAdmin() {
             <VideoUsageManagement />
           </TabsContent>
 
-          <TabsContent value="settings">
+          <TabsContent value="settings" className="space-y-6">
             <TenantProvisioning />
+            <IndustryContentLibrary />
           </TabsContent>
 
           <TabsContent value="support">

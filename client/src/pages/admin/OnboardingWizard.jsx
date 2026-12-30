@@ -23,6 +23,7 @@ export default function OnboardingWizard() {
   const [tenant, setTenant] = useState(null);
   const [step, setStep] = useState(0);
   const [access, setAccess] = useState(null);
+  const [industries, setIndustries] = useState(undefined);
   const [error, setError] = useState("");
   // "opening" moves the finished admin into the application; "failed" offers ways in.
   const [handoff, setHandoff] = useState(null);
@@ -55,6 +56,7 @@ export default function OnboardingWizard() {
         }
         const json = await resp.json();
         setAccess(json?.access || null);
+        setIndustries(json?.industries);
         if (json?.tenant) {
           setTenant(json.tenant);
           if (json.tenant.onboarding_status === "complete") {
@@ -177,7 +179,7 @@ export default function OnboardingWizard() {
   );
   // Steps by position; the domain step is last and may be left out.
   const stepBody = [
-    <OrganisationStep value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }} />,
+    <OrganisationStep industries={industries} value={data.persona} onChange={(persona) => { setError(""); setData(d => ({ ...d, persona })); }} />,
     <PriorityStep access={access} value={data.priorities} onChange={(priorities) => setData(d => ({ ...d, priorities }))} />,
     <ConnectionsStep integrations={integrations} intent={data.integration_intent} onChange={setIntents} />,
     <BrandingStep branding={data.branding} name={tenant?.name} onChange={(patch) => setData(d => ({ ...d, branding: { ...d.branding, ...patch } }))} />,

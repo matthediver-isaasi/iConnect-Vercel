@@ -1,20 +1,14 @@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Award, Briefcase, Check, CheckCircle2, FlaskConical, GraduationCap, Heart, Landmark, MessageCircle, MoreHorizontal, Sparkles, Users,
-} from "lucide-react";
+import { Check, CheckCircle2, Sparkles } from "lucide-react";
 import { ONBOARDING_PERSONAS, normalizePersona } from "@shared/onboardingOptions.js";
+import { industryIcon } from "@/components/industryIcons";
 import StepLayout, { ChoiceCard, PanelNote } from "./StepLayout";
 
-const ICONS = {
-  professional_body: Landmark, trade_association: Briefcase, learned_society: FlaskConical, charity: Heart,
-  education: GraduationCap, accreditation_body: Award, alumni: Users, club_community: MessageCircle, other: MoreHorizontal,
-};
-
 /** Setup step 1: what kind of organisation this is. Only chooses the sample content. */
-export default function OrganisationStep({ value, onChange }) {
+export default function OrganisationStep({ value, onChange, industries = ONBOARDING_PERSONAS }) {
   const code = normalizePersona(value);
-  const chosen = ONBOARDING_PERSONAS.find((p) => p.code === code);
-  const Chosen = chosen && ICONS[chosen.code];
+  const chosen = industries.find((p) => p.code === code);
+  const Chosen = chosen && industryIcon(chosen);
   const summary = (
     <>
       <p className="mb-2 text-sm font-semibold">Your organisation type</p>
@@ -45,12 +39,12 @@ export default function OrganisationStep({ value, onChange }) {
         <span className="shrink-0 text-sm text-muted-foreground">Choose one</span>
       </div>
       <RadioGroup value={code} onValueChange={onChange} aria-labelledby="persona-question" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {ONBOARDING_PERSONAS.map((p) => (
+        {industries.map((p) => (
           <ChoiceCard
             key={p.code}
             id={`persona-${p.code}`}
             checked={code === p.code}
-            icon={ICONS[p.code]}
+            icon={industryIcon(p)}
             label={p.label}
             text={p.text}
             radio={<RadioGroupItem id={`persona-${p.code}`} value={p.code} data-testid={`radio-persona-${p.code}`} />}

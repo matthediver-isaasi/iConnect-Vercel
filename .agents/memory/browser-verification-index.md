@@ -25,3 +25,4 @@ description: Testing modes, route contracts, parallel test artifacts, and stable
 - [Live import snapshot boundaries](live-import-snapshot-boundaries.md) — separate cohort invariants from concurrent production activity.
 - [Validation thread pressure](validation-thread-pressure.md) — concurrent suites can exhaust worker threads; distinguish resource failures from assertions.
 - [Node test runtime](node-test-runtime.md) — navigator globals and mixed module contexts can cause harness-only failures.
+- Stubbing APIs in a browser run against the dev server: match on a pathname starting `/api/`; a `**/api/**` glob also swallows source modules named `api` and leaves a blank page.

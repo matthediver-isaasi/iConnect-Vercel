@@ -11,7 +11,7 @@
 import { supabase } from '../../_lib/database.js';
 import { getTenantContext, hasAdminAccess } from '../../_lib/tenantContext.js';
 import { runOnboardingSeeder } from '../../_lib/onboardingSeeder.js';
-import { isValidPersona } from '../../_lib/personaSeedPacks.js';
+import { isKnownIndustry, loadWizardIndustries } from '../../_lib/industryList.js';
 import { effectiveQuotas, loadTenantPackage } from '../../_lib/packageAccess.js';
 import { computeEffectiveAccess, featureName } from '../../../shared/packageAccess.js';
 import { loadTenantBilling } from '../../_lib/billing.js';
@@ -93,12 +93,13 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const tenant = await loadTenant(tenantId);
     if (!tenant) return res.status(404).json({ error: 'Workspace not found' });
-    return res.status(200).json({ tenant, access: await loadAccess(tenantId) });
+    const industries = await loadWizardIndustries(supabase, tenant.onboarding_data?.persona);
+    return res.status(200).json({ tenant, access: await loadAccess(tenantId), industries });
   }
 
   if (req.method === 'PATCH') {
     const patch = withoutServerKeys(req.body && typeof req.body === 'object' ? req.body : {});
-    if (patch.persona && !isValidPersona(patch.persona)) {
+    if (patch.persona && !(await isKnownIndustry(supabase, patch.persona))) {
       return res.status(400).json({ error: 'Invalid persona' });
     }
     const tenant = await loadTenant(tenantId);
@@ -125,7 +126,7 @@ export default async function handler(req, res) {
       { ...(tenant.onboarding_data || {}), ...withoutServerKeys(req.body || {}) },
       await loadAccess(tenantId),
     );
-    if (payload.persona && !isValidPersona(payload.persona)) {
+    if (payload.persona && !(await isKnownIndustry(supabase, payload.persona))) {
       return res.status(400).json({ error: 'Invalid persona' });
     }
 
