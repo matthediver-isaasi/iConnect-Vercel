@@ -42,6 +42,7 @@ const extra = `
 /workspace-guide /waitingList /waiting-list-removal/:token /sales-ticket-registration /forms/:slug
 /EventFunnels /MemberLifecycle /BadgeTemplates/:templateId
 /awards /judging /award-applications /award-application /award-certificate
+/iconnect/commercial
 /learning /learning/overview /learning/courses /learning/courses/:courseId /learning/learners /learning/settings
 /courses /courses/:slugOrId /my-learning /my-learning/courses/:courseId /my-learning/courses/:courseId/lessons/:lessonId
 `.trim().split(/\s+/);

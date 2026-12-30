@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Briefcase, CheckCircle2, GraduationCap, Heart, Landmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
-import { AIRE, AUDIENCES, faqs, HERO_TEXT, PARTNERSHIP_PATH, PLATFORM_PATH, SALES_DESCRIPTION, SALES_TITLE, STEPS } from "@shared/salesSite.js";
+import { AUDIENCES, faqs, HERO_TEXT, PARTNERSHIP_PATH, PLATFORM_PATH, SALES_DESCRIPTION, SALES_TITLE } from "@shared/salesSite.js";
 import { trialLimitText } from "@/components/signup/TrialPanel";
 import MuxPlayer from "@mux/mux-player-react";
 import PlatformOverview from "@/components/landing/PlatformOverview";
@@ -16,15 +15,15 @@ import { scrollToSection, TrialCta } from "@/components/landing/shared";
 import SiteHeader from "@/components/landing/SiteHeader";
 import SalesFooter from "@/components/landing/SalesFooter";
 import GetStarted from "@/components/landing/Partnership";
-import aireScreen from "@/assets/aire-app.webp";
-import aireLogo from "@/assets/aire-logo.webp";
+import AireSection from "@/components/landing/AireSection";
+import StepsSection from "@/components/landing/StepsSection";
+import FaqSection from "@/components/landing/FaqSection";
 
 const AUDIENCE_ICONS = [Landmark, Briefcase, GraduationCap, Heart];
 
 export default function SaasLanding() {
   const plans = usePlans();
   const navigate = useNavigate();
-  const [question, setQuestion] = useState("0");
   const { billing, partnership, bespoke, loaded } = plans;
 
   useEffect(() => {
@@ -92,83 +91,16 @@ export default function SaasLanding() {
 
         <PlatformOverview />
 
-        <section id="aire" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="aire-title">
-          <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 lg:grid-cols-[3fr_2fr]">
-            <div>
-              <img src={aireLogo} alt="" width="72" height="72" loading="lazy" className="mb-4 h-[72px] w-[72px]" />
-              <p className="text-sm font-bold text-primary">{AIRE.name}</p>
-              <h2 id="aire-title" className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">{AIRE.heading}</h2>
-              <p className="mt-3 text-slate-600">{AIRE.text}</p>
-              <ul className="mt-6 grid gap-5 sm:grid-cols-2">
-                {AIRE.features.map(([title, text]) => (
-                  <li key={title} className="border-l-2 border-primary/40 pl-3">
-                    <h3 className="font-bold">{title}</h3>
-                    <p className="mt-1 text-sm text-slate-600">{text}</p>
-                  </li>
-                ))}
-              </ul>
-              <ul className="mt-6 flex gap-2 text-sm font-semibold" aria-label="Available for">
-                <li className="rounded-full border px-4 py-1.5">iPhone (iOS)</li>
-                <li className="rounded-full border px-4 py-1.5">Android</li>
-              </ul>
-              <p className="mt-4 text-xs text-slate-500">{AIRE.note}</p>
-            </div>
-            <figure className="mx-auto w-full max-w-[300px]">
-              <img src={aireScreen} alt="The iConnect Aire menu on a phone, for a made-up organisation called Quillfern Society" width="586" height="1213" loading="lazy" className="h-auto w-full" />
-              <figcaption className="mt-3 text-center text-xs text-slate-500">Shown with an example organisation</figcaption>
-            </figure>
-          </div>
-        </section>
+        <AireSection />
 
         {partnership ? (
           <GetStarted partnership={partnership} bespoke={bespoke} trial={trial}
             onExplore={() => navigate("/iconnect/pricing?billing=year")} />
         ) : (
-          <section className="px-4 py-12" aria-labelledby="steps-title">
-            <div className="mx-auto max-w-6xl rounded-2xl bg-[#2b1a33] p-6 text-white md:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 id="steps-title" className="text-3xl font-bold tracking-tight">Get started in three simple steps.</h2>
-                  <p className="mt-1 text-white/75">A trial workspace shaped around the way your organisation works.</p>
-                </div>
-                <TrialCta placement="steps" />
-              </div>
-              <ol className="mt-6 grid gap-4 md:grid-cols-3">
-                {STEPS.map((step, index) => (
-                  <li key={step.title} className="rounded-xl border border-white/15 bg-white/5 p-5">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-primary">{index + 1}</span>
-                    <h3 className="mt-3 text-lg font-bold">{step.title}</h3>
-                    <p className="mt-1 text-sm text-white/75">{step.text}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
+          <StepsSection />
         )}
 
-        <section id="faqs" tabIndex={-1} className="scroll-mt-16 bg-slate-50 py-16 outline-none" aria-labelledby="faqs-title">
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 lg:grid-cols-[1fr_2fr]">
-            <div>
-              <h2 id="faqs-title" className="text-3xl font-bold tracking-tight md:text-4xl">Frequently asked questions.</h2>
-              <p className="mt-2 text-slate-600">A few things to know before you start your iConnect trial.</p>
-            </div>
-            <Accordion type="single" collapsible value={question} onValueChange={setQuestion} className="space-y-2">
-              {faqs(trial, partnership).map((item, index) => (
-                <AccordionItem key={index} value={String(index)} className="rounded-xl border bg-white px-4">
-                  <AccordionTrigger className="text-left font-semibold" data-testid={`button-faq-${index}`}>{item.q}</AccordionTrigger>
-                  <AccordionContent className="whitespace-pre-line text-slate-600">
-                    {item.a}
-                    {item.compare && (
-                      <a href="/iconnect/pricing#compare" data-testid="link-faq-compare" className="mt-2 block font-semibold text-primary underline">
-                        Compare all features
-                      </a>
-                    )}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </div>
-        </section>
+        <FaqSection items={faqs(trial, partnership)} intro="A few things to know before you start your iConnect trial." />
 
         <TrialBanner billing={billing} placement="final" />
       </main>

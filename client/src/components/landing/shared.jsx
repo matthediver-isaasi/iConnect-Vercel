@@ -26,7 +26,12 @@ export function scrollToSection(id) {
 export function SectionLink({ to, children, className, onNavigate, testId }) {
   return (
     <a href={`#${to}`} className={className} data-testid={testId}
-      onClick={(event) => { event.preventDefault(); onNavigate?.(); scrollToSection(to); }}>
+      onClick={(event) => {
+        event.preventDefault();
+        onNavigate?.();
+        // Once the phone menu has closed, or the section lands a menu's height too high.
+        requestAnimationFrame(() => scrollToSection(to));
+      }}>
       {children}
     </a>
   );

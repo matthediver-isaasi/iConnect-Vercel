@@ -107,6 +107,32 @@ const GRAPHICS = {
   "event-funnels": <><Flow steps={["Ticket", "Add-on", "Checkout"]} /><div className="mt-2"><Rows rows={[["Pre-event workshop", "Added"]]} /></div></>,
 };
 
-export default function FunctionGraphic({ name }) {
-  return <div aria-hidden="true" className="flex h-32 flex-col justify-center overflow-hidden rounded-lg bg-slate-100 p-3 text-xs">{GRAPHICS[name]}</div>;
+// The same drawings for commercial organisations: customers and professionals, not members.
+export const COMMERCIAL_GRAPHICS = {
+  membership: <><Flow steps={["Profile", "Interests", "Register"]} /><p className="mt-3 text-center"><Pill>Free professional registration</Pill></p></>,
+  directories: <><Box className="mb-1.5 flex items-center gap-2 text-slate-500"><Search className="h-3.5 w-3.5" />Search professionals</Box><People people={[["AM", "Alex"], ["SR", "Sam"], ["JT", "Jordan"]]} /></>,
+  "website-builder": <Page address="professionalhub.example" title="Your customer academy" button="Register" />,
+  "news-resources-blogs": <Rows rows={[["Technical guide", "Resource"], ["Product update", "News"], ["Expert perspective", "Blog"]]} />,
+  forms: <Box className="space-y-1.5"><p className="rounded border px-2 py-1 text-slate-500">Full name</p><p className="rounded border px-2 py-1 text-slate-500">Product interest</p><p className="flex items-center justify-between gap-2"><span className="font-semibold">Request a demo</span><Pill strong>Submit</Pill></p></Box>,
+  "learning-cpd": <Box><p className="font-semibold">Introduction to the product</p><div className="mt-2 flex items-center gap-2"><Bar value={60} /><span>3 of 5</span></div><p className="mt-2"><Pill>Certificate on completion</Pill></p></Box>,
+  "standard-events": <Box><div className="flex items-center justify-between gap-2"><span className="truncate font-semibold">Product demonstration</span><Pill strong>Book</Pill></div><div className="mt-2 flex items-center gap-2"><Bar value={72} /><span>36 / 50</span></div></Box>,
+  "email-campaigns": <><Flow steps={["Register", "Welcome", "Follow up"]} /><div className="mt-2"><Bars rows={[["Opened", 64, "64%"], ["Clicked", 28, "28%"]]} /></div></>,
+  "member-groups": <Chat lines={["Any tips for the new model?", "Yes, here’s our setup", "Thanks, that helps"]} />,
+  "speakers-sponsors": <><People people={[["DT", "Speaker"], ["MO", "Speaker"], ["SC", "Chair"]]} /><p className="mt-2 text-center"><Pill>Technical partner</Pill></p></>,
+  "membership-badges": (
+    <div className="grid grid-cols-3 gap-1.5 text-center">
+      {["Trained", "Contributor", "Attended"].map((label) => (
+        <Box key={label}><span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-primary"><Star className="h-4 w-4 text-white" /></span><span className="mt-1 block truncate">{label}</span></Box>
+      ))}
+    </div>
+  ),
+  // These fit the narrower cards of the final row.
+  publications: <Rows rows={[["Expert article", "Draft"], ["Technical paper", "Review"]]} />,
+  "ai-tools": <><Chat lines={["Find me a course", "Here are two"]} /><p className="mt-1.5 flex items-center gap-1 text-slate-500"><Check className="h-3.5 w-3.5 shrink-0 text-primary" />From your content</p></>,
+  "event-funnels": <Rows rows={[["Ticket", "Chosen"], ["Workshop", "Added"], ["Checkout", "Once"]]} />,
+};
+
+/** `graphics` replaces the drawings it names; the rest stay as they are. */
+export default function FunctionGraphic({ name, graphics }) {
+  return <div aria-hidden="true" className="flex h-32 flex-col justify-center overflow-hidden rounded-lg bg-slate-100 p-3 text-xs">{graphics?.[name] ?? GRAPHICS[name]}</div>;
 }

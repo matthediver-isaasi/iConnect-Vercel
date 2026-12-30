@@ -29,18 +29,18 @@ export function WorkshopCta({ placement, planCode, className = "", newTab = fals
 }
 
 /** "Get started your way": on your own, or with our team. */
-export default function GetStarted({ partnership, trial, onExplore, bespoke = null, asPage = false }) {
+export default function GetStarted({ partnership, trial, onExplore, bespoke = null, asPage = false, wording = {} }) {
   const Heading = asPage ? "h1" : "h2";
   return (
     <section id="launch-partnership" tabIndex={-1} className="scroll-mt-16 py-16 outline-none" aria-labelledby="start-title">
       <div className="mx-auto max-w-6xl px-4">
         <Heading id="start-title" className="text-3xl font-bold tracking-tight md:text-4xl">Get started your way.</Heading>
-        <p className="mt-2 text-slate-600">A workspace built around your organisation. Set it up independently, or bring our experienced team into your project.</p>
+        <p className="mt-2 text-slate-600">{wording.intro ?? "A workspace built around your organisation. Set it up independently, or bring our experienced team into your project."}</p>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           <article className="flex flex-col rounded-xl border p-6">
             <p className="text-sm font-bold text-primary">Self-service</p>
             <h3 className="mt-1 text-2xl font-bold">Launch independently.</h3>
-            <p className="mt-3 text-slate-600">Explore iConnect with a personalised trial and build your workspace at your own pace.</p>
+            <p className="mt-3 text-slate-600">{wording.selfService ?? "Explore iConnect with a personalised trial and build your workspace at your own pace."}</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm">{SELF_SERVICE.map((item) => <Tick key={item}>{item}</Tick>)}</ul>
             <div className="mt-6">
               <TrialCta placement="self-service" variant="outline" />
@@ -68,7 +68,7 @@ export default function GetStarted({ partnership, trial, onExplore, bespoke = nu
             <p className="text-sm font-bold text-primary">Complimentary, with no trial or subscription needed</p>
             <h3 className="mt-1 text-xl font-bold">Let’s plan your launch together.</h3>
             <p className="mt-2 text-sm text-slate-600">
-              Request a {partnership.workshop.name.toLowerCase()} to explore your requirements, migration and project plan, {deliveryText(partnership)}.
+              Request a {partnership.workshop.name.toLowerCase()} to explore {wording.workshopTopics ?? "your requirements, migration and project plan"}, {deliveryText(partnership)}.
               An enquiry is not a booking and commits you to nothing.
             </p>
           </div>

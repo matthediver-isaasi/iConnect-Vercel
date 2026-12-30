@@ -140,3 +140,103 @@ export const AIRE = {
   ],
   note: 'The member app is included with Growth and Pro. What members see depends on your plan and how you set it up.',
 };
+
+// The page for commercial organisations. Owner-approved copy. Not linked or
+// indexed until launch. Trial terms still come from platform admin.
+export const COMMERCIAL_PATH = '/iconnect/commercial';
+
+const COMMERCIAL_FUNCTIONS = [
+  ['membership', 'Professional registration', 'Create a free, branded community for professionals, customers and partners. Capture the information you need and manage access from a single record.'],
+  ['directories', 'Professional directories', 'Give professionals a searchable way to find peers, organisations and approved partners, with control over visibility.'],
+  ['website-builder', 'Website builder', 'Build a branded customer hub, academy or microsite. Update pages, menus and content without relying on a developer.'],
+  ['news-resources-blogs', 'News, resources and blogs', 'Publish technical guides, case studies, product updates and expert articles. Give your audience a reason to return.'],
+  ['forms', 'Forms', 'Build enquiry, application and sign-up forms. Capture product interests and requests for demonstrations without rekeying information.'],
+  ['surveys', 'Surveys', 'Gather customer feedback, evaluate training and uncover what professionals need next. View responses in connected reports.'],
+  ['learning-cpd', 'Learning and CPD', 'Create online courses, assessments and certificates. Deliver professional education and record CPD where appropriate.'],
+  ['standard-events', 'Events and ticketing', 'Run free or paid webinars, demonstrations, workshops and events. Manage bookings, reminders and waiting lists.'],
+  ['email-campaigns', 'Email campaigns and workflows', 'Send relevant communications to different professional audiences and automate routine welcome messages and follow-ups.'],
+  ['member-groups', 'Professional groups and forum', 'Create dedicated spaces for specialist interests, product user groups and partner networks to share knowledge and connect.'],
+  ['speakers-sponsors', 'Speakers and sponsors', 'Manage expert speakers, industry partners and sponsors in one place. Reuse their details across events and groups.'],
+  ['membership-badges', 'Recognition and badges', 'Recognise achievements, participation and learning milestones with badges displayed on professional profiles.'],
+  ['meeting-booking', 'Meeting booking', 'Let customers book consultations, product demonstrations or meetings using booking links that show available times.'],
+  ['enhanced-events', 'Multi-day conferences', 'Deliver conferences, customer summits and technical training days with tracks, sessions, agendas and feedback.'],
+  ['check-in-badge-printing', 'Check-in and badge printing', 'Scan QR tickets, print delegate name badges and capture event attendance at the door.'],
+  ['conference-app', 'Mobile conference app', 'Give attendees their tickets, agendas, documents, announcements and chat on their phones throughout an event.'],
+  ['due-diligence', 'Application approvals', 'Review applications to professional or partner programmes using structured scoring, review and approval workflows.'],
+  ['awards-judging', 'Awards and judging', 'Run professional excellence awards or partner recognition programmes, from submissions and judging to results and certificates.'],
+  ['advanced-crm', 'Custom records and reports', 'Record sector-specific information and report on engagement, participation and activity to inform your next steps.'],
+  ['publications', 'Publications and writers', 'Work with subject matter experts and guest contributors to manage articles, publications and technical content.'],
+  ['ai-tools', 'AI search and reports', 'Ask questions in plain English, draft pages and help your community discover useful information. Usage limits apply.'],
+  ['event-funnels', 'Event funnels', 'Offer related events or optional add-ons during booking, with a single checkout for paid activities.'],
+].map(([key, title, text]) => ({ key, title, text }));
+
+export const COMMERCIAL = {
+  title: 'iConnect for commercial organisations | iConnect',
+  description: 'Build lasting relationships with the professionals who buy, use and recommend your products and services, with a branded community, academy, events, resources and communications in one platform.',
+  hero: {
+    eyebrow: 'iConnect for commercial organisations',
+    heading: ['Turn your customers', 'into a community.'],
+    text: 'Build lasting relationships with the professionals who buy, use and recommend your products and services. Bring your branded customer community, professional academy, events, resources and communications together in one connected platform.',
+  },
+  audienceHeading: 'Built for businesses that supply professionals',
+  audiences: ['Healthcare & dentistry', 'Veterinary', 'Engineering & technology', 'Professional services'],
+  proposition: {
+    heading: 'Go beyond the next sale.',
+    text: 'Give professionals a reason to engage with your brand all year round. A free community can support commercial growth by creating genuine value for the people you want to reach.',
+    points: [
+      ['Build direct relationships', 'Create an ongoing connection with the professionals who use, recommend and buy your products or services.'],
+      ['Become a trusted source', 'Deliver genuinely useful training, expertise, practical resources and professional experiences, not just another sales message.'],
+      ['Understand engagement', 'See how your audience interacts with your content, events and learning, and use that insight to make better commercial decisions.'],
+      ['Stay relevant between sales', 'Keep your brand present with relevant communications, meaningful professional communities and regular opportunities to learn.'],
+    ],
+  },
+  platformIntro: 'Your community, education, events and communications all share the same professional records. Start with what you need and add more as you grow.',
+  functions: COMMERCIAL_FUNCTIONS,
+  aire: {
+    name: AIRE.name,
+    heading: 'Your brand, in every professional’s pocket.',
+    text: 'iConnect Aire brings your professional community to iPhone and Android. Your customers and partners sign in to stay connected wherever they work, with your organisation’s name and logo on screen.',
+    features: [
+      ['News, blogs and resources', 'Keep technical advice, product insights and useful resources close at hand.'],
+      ['Professional groups', 'Connect customers, specialist users and partners between events.'],
+      ['Conference tools', 'Give attendees tickets, agendas, documents, announcements and chat (Pro).'],
+      ['Directories', 'Help professionals discover relevant peers and organisations.'],
+      ['Announcements', 'Share important updates. Push alerts are available on iPhone.'],
+      ['Their own profile', 'Let professionals view their details and choose a light or dark screen.'],
+    ],
+    note: 'iConnect Aire is included with Growth and Pro. What your community sees depends on your plan and how you set it up.',
+  },
+  getStarted: {
+    intro: 'Build your own professional community, or bring our experienced team into your project.',
+    selfService: 'Explore iConnect with a personalised trial and create a customer or partner community at your own pace.',
+    workshopTopics: 'your community, objectives, existing systems and launch plan',
+  },
+  // Replaces the published description and bullets; the name and enquiry link stay.
+  signature: {
+    description: 'Our flagship offering for ambitious commercial organisations looking to build a truly distinctive customer or partner experience. We combine the full power of iConnect with strategic consultancy, bespoke development and a technology partnership built around your business.',
+    benefits: [
+      'Everything in Pro', 'Strategic digital transformation consultancy', 'Dedicated end-to-end project management',
+      'Bespoke functionality and module development', 'Custom API and third-party integrations', 'Complex data migration and systems consolidation',
+      'Advanced business process automation', 'Tailored customer and partner community experiences', 'Bespoke reporting and business intelligence',
+      'Organisational change and adoption support', 'Tailored implementation, training and enhanced support', 'Long-term strategic technology partnership',
+    ],
+  },
+  final: { heading: 'Build relationships that go beyond the sale.', text: 'Bring your professional community together with iConnect.' },
+};
+
+/** As `faqs`. Answers only name the offers that are published. */
+export function commercialFaqs(trial, partnership = null, bespoke = null) {
+  return [
+    { q: 'Does our community need to charge membership fees?', a: 'No. You can offer free professional registration and use your community to build relationships, support education and help customers get more from your products and services. Paid activities can also be offered where appropriate.' },
+    { q: 'Can we use our own branding?', a: 'Yes. Configure your iConnect workspace around your organisation, with a branded website and an organisation-branded experience in iConnect Aire.' },
+    { q: 'Can we run a professional academy as part of our community?', a: 'Yes. iConnect brings courses, assessments, learning records, CPD and certificates together with your events, resources and professional profiles. Availability depends on your plan and setup.' },
+    { q: 'Can we connect our existing systems?', a: `iConnect supports integrations including Xero or QuickBooks, plus Zoom or Teams.${bespoke ? ` If your project requires other sales, marketing or business systems, we can explore those requirements through ${bespoke.name}.` : ''}` },
+    {
+      q: trial ? `What does the ${trial.days}-day free trial include?` : 'What does the free trial include?',
+      a: trial
+        ? `Explore iConnect ${trial.plan} for ${trial.days} days, without providing payment details.${trial.limits ? ` ${trial.limits}` : ''}`
+        : 'You can explore iConnect before choosing a subscription.',
+    },
+    ...(partnership ? [{ q: 'Can your team manage our launch?', a: `Absolutely. We can help you plan, configure and launch through our Launch Partnership.${bespoke ? ` ${bespoke.name} is available for individually scoped, more complex digital transformation projects.` : ''}` }] : []),
+  ];
+}
