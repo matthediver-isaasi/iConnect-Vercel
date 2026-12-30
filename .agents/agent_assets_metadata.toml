@@ -2511,3 +2511,17 @@ mtime_ms = 1798127839739
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/31bbd4b6-aba9-4f7c-b2b9-ca8becc873e5/cc344816-dfdc-408a-9840-67d30ff598d4"
 storage_version_token = "1798127904976656"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "RDygNRCR0RrM_vp7ENoUx"
+uri = "file://mobile/CONTENT-REPORTING.md"
+type = "text"
+title = "iConnect Aire: Report button hand-off"
+description = "For the mobile app agent: where to add Report, the requests to send, responses, tests and App Review note."
+logical_id = "2b45fa38-a1ab-4501-b974-5afa4e5f459d"
+content_hash = "sha256:9aa6a9f8c966b1fd46df37f8fbba5bb3c2038c67e9c05a0b5efbab539d6925dd"
+size = 5167
+mtime_ms = 1798664329106
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:51721687-13aa-4a89-b774-fd4b2602af8d/2b45fa38-a1ab-4501-b974-5afa4e5f459d/406b9cb0-190e-4988-889a-f5f9941ce5ed"
+storage_version_token = "1798664357030443"
+content_type = "text/markdown"

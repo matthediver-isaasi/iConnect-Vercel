@@ -7,6 +7,7 @@ import {
 import { realtimeConfig, signHs256Jwt } from './printHubProtocol.js';
 import { eventMessagingAnswers } from './eventMessagingAnswers.js';
 import { enrichMessagingAvatars } from './eventMessagingAvatars.js';
+import { readReport, sendContentReport } from './contentReports.js';
 
 const GET_ACTIONS = new Set(['capabilities', 'events', 'summary', 'threads', 'own-thread', 'messages', 'realtime-token', 'saved-answers']);
 export function createEventMessagingHandler(defaults) {
@@ -25,7 +26,7 @@ export function createEventMessagingHandler(defaults) {
       }
       const input = req.method === 'GET' ? req.query || {} : req.body;
       const action = input.action;
-      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read', 'save-answer', 'end-chat'].includes(action))) {
+      if (typeof action !== 'string' || (req.method === 'GET' ? !GET_ACTIONS.has(action) : !['send', 'read', 'save-answer', 'end-chat', 'report'].includes(action))) {
         throw messagingError(400, 'Unknown messaging action');
       }
       const identity = await messagingIdentity(req, deps);
@@ -33,7 +34,7 @@ export function createEventMessagingHandler(defaults) {
       if (action === 'capabilities') {
         return res.status(200).json({ data: {
           eventMessagingV1: ready.ready, canStaff: identity.canStaff, canDelegate: identity.canDelegate,
-          endChatV1: ready.endChat === true,
+          endChatV1: ready.endChat === true, reportingV1: true,
         } });
       }
       if (!ready.ready) throw messagingError(503, 'Event messaging is not installed yet', 'EVENT_MESSAGING_NOT_READY');
@@ -76,7 +77,7 @@ export function createEventMessagingHandler(defaults) {
           subscription: { schema: 'public', table: 'event_messaging_signal', event: 'INSERT', filter: `event_id=eq.${scope.eventId}` },
         } });
       }
-      const threadId = messageThreadId(input.threadId, ['messages', 'read', 'end-chat'].includes(action) || (action === 'send' && view === 'staff'));
+      const threadId = messageThreadId(input.threadId, ['messages', 'read', 'end-chat', 'report'].includes(action) || (action === 'send' && view === 'staff'));
       let data;
       if (action === 'send') {
         if (typeof input.text !== 'string' || !input.text.trim() || input.text.trim().length > 4000 ||
@@ -88,6 +89,25 @@ export function createEventMessagingHandler(defaults) {
           p_sender_name: view === 'staff' ? identity.staffName : identity.memberName,
           p_member_name: identity.memberName, p_text: input.text.trim(), p_client_message_id: input.clientMessageId,
         });
+      } else if (action === 'report') {
+        const report = readReport(input, 'EVENT_MESSAGING');
+        const sequence = messageSequence(input.sequence);
+        if (sequence === null || sequence < 1) throw messagingError(400, 'The message sequence is required', 'EVENT_MESSAGING_INVALID_REQUEST');
+        // The same ownership-checked read as the chat itself, starting at the reported message.
+        const page = await messagingRpc(deps.db, 'event_messaging_fetch', {
+          ...base, p_action: 'messages', p_member: member, p_thread: threadId, p_cursor: null, p_search: '', p_after: sequence - 1,
+        });
+        const message = (page.messages || []).find((item) => item.sequence === sequence && item.id === input.messageId);
+        // Only the other side's messages can be reported.
+        if (!message || message.sender?.role === view) throw messagingError(404, 'Message not found', 'EVENT_MESSAGING_NOT_FOUND');
+        const data = await sendContentReport(deps.db, {
+          ...report, codePrefix: 'EVENT_MESSAGING', kind: 'Event chat message', tenantId: identity.tenantId,
+          reporter: { id: actor, name: view === 'staff' ? identity.staffName : identity.memberName },
+          author: { id: message.sender?.id, name: message.sender?.name },
+          context: [['Event', `${scope.eventType} ${scope.eventId}`], ['Conversation', threadId], ['Message', `${message.id}, ${message.createdAt}`]],
+          content: message.text,
+        }, deps);
+        return res.status(200).json({ data });
       } else if (action === 'end-chat') {
         if (!ready.endChat) throw messagingError(503, 'End chat is not installed yet', 'EVENT_MESSAGING_END_CHAT_NOT_READY');
         const through = messageSequence(input.throughSequence);

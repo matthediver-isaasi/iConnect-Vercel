@@ -721,6 +721,12 @@ test('forum enforces membership, role gate, hidden exclusion, RBAC create/reply,
     `${STORAGE_ORIGIN}/storage/v1/object/public/public-assets/${TENANT_A}/forum/ok.png`,
   ]);
 
+  // A visible post can be reported; a hidden one cannot, and a failed email is not confirmed.
+  const report = (postId) => f.call('POST', { body: { action: 'report-forum-post', groupId: GROUP_OPEN, threadId: THREAD_1, postId, reason: 'other' } });
+  const reported = await report(POST_1);
+  assert.equal(reported.statusCode, 503, 'the isolated test has no email transport');
+  assert.equal((await report(POST_HIDDEN)).statusCode, 404);
+
   // Hidden thread returns 404
   const hiddenThread = await f.call('GET', { query: { action: 'forum-posts', groupId: GROUP_OPEN, threadId: THREAD_HIDDEN } });
   assert.equal(hiddenThread.statusCode, 404);

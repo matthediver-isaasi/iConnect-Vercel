@@ -16,13 +16,14 @@ const out = await build({
   entryPoints: [new URL('../event-messaging/index.js', import.meta.url).pathname],
   bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'messaging-isolation', setup(p) {
-    p.onResolve({ filter: /\/(database|session|tenantContext|mobileAccess)\.js$/ },
+    p.onResolve({ filter: /\/(database|session|tenantContext|mobileAccess|emailService)\.js$/ },
       a => ({ path: a.path.match(/([^/]+)\.js$/)[1], namespace: 'isolated' }));
     p.onLoad({ filter: /.*/, namespace: 'isolated' }, a => ({ loader: 'js', contents: {
       database: 'export const supabase=null;',
       session: 'const fail=()=>{throw new Error("Uninjected identity read")};export const getSession=fail,getSessionMember=fail,getSessionTenantUser=fail;',
-      tenantContext: 'export const getTenantContext=()=>{throw new Error("Uninjected context")};',
-      mobileAccess: 'export const loadMobileAccess=()=>{throw new Error("Uninjected desk check")};',
+      tenantContext: 'export const getTenantContext=()=>{throw new Error("Uninjected context")};export const hasAdminAccess=async()=>false,hasFeatureAccess=async()=>false;',
+      mobileAccess: 'export const loadMobileAccess=()=>{throw new Error("Uninjected desk check")};export const MOBILE_MEMBER_GROUPS_FEATURE="mobile.member-groups",MOBILE_MEMBER_GROUPS_DENIED="MOBILE_MEMBER_GROUPS_ACCESS_FORBIDDEN",MOBILE_DESTINATION_DISABLED="MOBILE_DESTINATION_DISABLED";',
+      emailService: 'export const sendEmail=async()=>({success:false});',
     }[a.path] }));
   } }],
 });
@@ -226,7 +227,7 @@ test('authenticated message APIs add current avatars without accepting client ph
 
 test('capabilities require authentication and a verified matching tenant; schema absence is not an empty inbox', async () => {
   const f = fixture();
-  assert.deepEqual((await request(f, 'capabilities')).body.data, { eventMessagingV1: true, canStaff: false, canDelegate: true, endChatV1: false });
+  assert.deepEqual((await request(f, 'capabilities')).body.data, { eventMessagingV1: true, canStaff: false, canDelegate: true, endChatV1: false, reportingV1: true });
   f.ready = false;
   assert.equal((await request(f, 'capabilities')).body.data.eventMessagingV1, false);
   assert.equal((await request(f, 'own-thread')).statusCode, 503);
@@ -325,7 +326,7 @@ test('staff with an active explicit member link retain both identities without c
   const f = dualAccessFixture();
   const originalSession = structuredClone(f.session);
   assert.deepEqual((await request(f, 'capabilities')).body.data,
-    { eventMessagingV1: true, canStaff: true, canDelegate: true, endChatV1: false });
+    { eventMessagingV1: true, canStaff: true, canDelegate: true, endChatV1: false, reportingV1: true });
   const sent = await request(f, 'send', {
     view: 'delegate', text: 'Where is my session?', clientMessageId: INTENT,
   }, 'POST');
@@ -366,7 +367,7 @@ test('linked delegate access is freshly fenced without revoking independent team
     assert.equal((await request(f, 'capabilities')).body.data.canDelegate, true);
     change(f);
     assert.deepEqual((await request(f, 'capabilities')).body.data,
-      { eventMessagingV1: true, canStaff: true, canDelegate: false, endChatV1: false });
+      { eventMessagingV1: true, canStaff: true, canDelegate: false, endChatV1: false, reportingV1: true });
     assert.equal((await request(f, 'own-thread', { view: 'delegate' })).statusCode, 403);
   }
   const f = dualAccessFixture(); f.fail = 'tenant_membership';
@@ -477,4 +478,26 @@ test('event picker reads complete pages and includes online/non-QR events for He
   assert.equal(res.body.data.length, 503);
   assert.ok(f.calls.some(c => c.table === 'event' && c.page?.[0] === 500));
   assert.ok(res.body.data.every(e => !('tenant_id' in e) && !('is_complex' in e)));
+});
+
+test('a report emails only the other side’s message, read through the owned conversation', async () => {
+  const sent = [];
+  const f = fixture();
+  f.deps.email = async (message) => { sent.push(message); return { success: true }; };
+  f.deps.db.from = ((from) => (table) => (table === 'tenant'
+    ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { name: 'Example Society' } }) }) }) }
+    : from.call(f.deps.db, table)))(f.deps.db.from);
+  f.fetchResult = { messages: [{ id: INTENT, sequence: 4, text: '<b>rude</b>', sender: { id: 'tenant_user:x', role: 'staff', name: 'Sam' }, createdAt: '2026-12-05T12:00:00Z' }] };
+  const values = { threadId: THREAD, messageId: INTENT, sequence: 4, reason: 'harassment' };
+  const res = await request(f, 'report', values, 'POST');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.reported, true);
+  assert.equal(f.rpcCalls.at(-1).args.p_after, 3);
+  assert.equal(sent[0].to, 'hello@isaasi.co.uk');
+  assert.doesNotMatch(sent[0].html, /<b>rude/);
+  assert.equal((await request(f, 'report', { ...values, messageId: THREAD }, 'POST')).statusCode, 404);
+  assert.equal((await request(f, 'report', { ...values, reason: 'nope' }, 'POST')).statusCode, 400);
+  f.fetchResult.messages[0].sender.role = 'delegate';
+  assert.equal((await request(f, 'report', values, 'POST')).statusCode, 404);
+  assert.equal(sent.length, 1);
 });

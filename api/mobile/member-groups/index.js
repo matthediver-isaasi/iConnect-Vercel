@@ -34,6 +34,8 @@ import {
   listMobileGroupBlockedMembers,
   unblockMobileGroupMember,
   setMobileGroupConnectionVisibility,
+  reportMobileForumPost,
+  reportMobileConnectionMessage,
 } from '../../_lib/mobileMemberGroupsService.js';
 
 async function handler(req, res, deps = {}) {
@@ -112,6 +114,10 @@ async function handler(req, res, deps = {}) {
         data = await unblockMobileGroupMember(db, viewer, body, now);
       } else if (action === 'set-connection-visibility') {
         data = await setMobileGroupConnectionVisibility(db, viewer, body, now);
+      } else if (action === 'report-forum-post') {
+        data = await reportMobileForumPost(db, viewer, body, now, { email: deps.email, storageOrigin });
+      } else if (action === 'report-connection-message') {
+        data = await reportMobileConnectionMessage(db, viewer, body, now, { email: deps.email });
       }
     }
 

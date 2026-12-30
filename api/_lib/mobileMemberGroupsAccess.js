@@ -232,7 +232,7 @@ export async function resolveMemberGroupsViewer(req, {
 }
 
 export function sendMemberGroupsError(res, error) {
-  const status = [400, 401, 403, 404, 409].includes(error?.status) ? error.status : 503;
+  const status = [400, 401, 403, 404, 409, 429].includes(error?.status) ? error.status : 503;
   return res.status(status).json({
     error: status === 503
       ? 'Member groups information could not be verified. Please retry.'

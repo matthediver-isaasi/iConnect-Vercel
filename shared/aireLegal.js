@@ -37,6 +37,7 @@ export const AIRE_PRIVACY = {
         'Surveys: the answers you submit.',
         'Payments: what you bought, the amount and payment status. Card details go directly to the payment provider and are not stored by us.',
         'Your device: a notification identifier and your notification choices if you allow notifications, and technical information such as IP address and app requests.',
+        'Content reports: if you report a post or message, that content, your reason and comments, and your name are emailed to our team.',
         'Support: your name, email address, organisation, device type, app version, your description of the problem and any screenshot you send.',
       ],
     ]],

@@ -195,13 +195,14 @@ function buildTables() {
   };
 }
 
-function callAs(db, memberRow, method, { query = {}, body = {}, now = '2027-01-10T10:00:00Z', sessionOverrides = {} } = {}) {
+function callAs(db, memberRow, method, { query = {}, body = {}, now = '2027-01-10T10:00:00Z', sessionOverrides = {}, email } = {}) {
   const res = createMockRes();
   return handler(
     { method, query, body },
     res,
     {
       db,
+      email,
       now: () => now,
       readSession: async () => ({ data: { tenantId: TENANT_ID, authMethod: 'bearer', ...sessionOverrides } }),
       readMember: async () => ({ ...memberRow, member_excluded_features: [] }),
@@ -327,6 +328,20 @@ test('full lifecycle: request -> notification -> accept -> 1-to-1 chat -> unread
   assert.equal(bobMsgs.statusCode, 200);
   assert.equal(bobMsgs.body.data.records.length, 1);
   assert.equal(bobMsgs.body.data.records[0].isMine, false);
+
+  // Bob can report Alice's message; Alice cannot "report" her own.
+  const reports = [];
+  const report = (who) => callAs(db, who, 'POST', {
+    body: { action: 'report-connection-message', groupId: GROUP_ID, connectionId: connId, messageId: bobMsgs.body.data.records[0].id, reason: 'spam' },
+    email: async (message) => { reports.push(message); return { success: true }; },
+  });
+  const reported = await report(bob);
+  assert.equal(reported.statusCode, 200, JSON.stringify(reported.body));
+  assert.equal(reported.body.data.reported, true);
+  assert.match(reports[0].html, /Great to connect!/);
+  assert.equal((await report(alice)).statusCode, 404);
+  assert.equal((await report(clara)).statusCode, 404);
+  assert.equal(reports.length, 1);
 
   // Bob checks connections again -> hasUnread is now false
   const bobConnsAfter = await callAs(db, bob, 'GET', {

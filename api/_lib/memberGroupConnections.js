@@ -982,6 +982,7 @@ export async function listGroupConnectionMessages(db, viewer, group, isJoined, q
     memberGroupsV1: true,
     connectionsV1: true,
     connectionControlsV1: controls.available,
+    reportingV1: true,
     serverTime: nowIso,
     groupId: group.id,
     privacyNotice: CONNECTION_CHAT_PRIVACY_NOTICE,
@@ -1003,6 +1004,45 @@ export async function listGroupConnectionMessages(db, viewer, group, isJoined, q
       hasMore: pagination.page < totalPages,
     },
   };
+}
+
+/** A message the other person sent, for a report. Still allowed after blocking or disconnecting. */
+export async function loadReportableConnectionMessage(db, viewer, group, isJoined, body = {}) {
+  assertJoinedMemberViewer(viewer, isJoined);
+  const connectionId = assertUuid(body.connectionId, 'connectionId');
+  const messageId = assertUuid(body.messageId, 'messageId');
+  const notFound = () => memberGroupsError(404, 'Message not found.', MEMBER_GROUPS_ERROR_CODES.NOT_FOUND);
+  const { data: conn, error: connErr } = await db
+    .from('member_group_connection')
+    .select('id,member_a_id,member_b_id,status')
+    .eq('tenant_id', viewer.tenantId)
+    .eq('group_id', group.id)
+    .eq('id', connectionId)
+    .maybeSingle();
+  if (connErr) throw memberGroupsUnavailable(connErr);
+  if (!conn || (conn.member_a_id !== viewer.memberId && conn.member_b_id !== viewer.memberId)
+    || (conn.status !== 'accepted' && conn.status !== 'disconnected')) throw notFound();
+
+  const { data: message, error: msgErr } = await db
+    .from('member_group_connection_message')
+    .select('id,sender_member_id,content,created_at')
+    .eq('tenant_id', viewer.tenantId)
+    .eq('group_id', group.id)
+    .eq('connection_id', conn.id)
+    .eq('id', messageId)
+    .maybeSingle();
+  if (msgErr) throw memberGroupsUnavailable(msgErr);
+  if (!message || message.sender_member_id === viewer.memberId) throw notFound();
+
+  let content;
+  try {
+    content = decryptConnectionText(message.content, {
+      tenantId: viewer.tenantId, groupId: group.id, connectionId: conn.id, field: 'content',
+    });
+  } catch (decryptErr) {
+    throw memberGroupsUnavailable(decryptErr);
+  }
+  return { id: message.id, senderMemberId: message.sender_member_id, content, createdAt: message.created_at };
 }
 
 export async function sendGroupConnectionMessage(db, viewer, group, isJoined, body = {}, now) {

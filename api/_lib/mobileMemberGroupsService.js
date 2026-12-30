@@ -25,9 +25,11 @@ import {
   disconnectGroupConnection,
   blockGroupConnection,
   listGroupBlockedMembers,
+  loadReportableConnectionMessage,
   unblockGroupMember,
   setGroupConnectionVisibility,
 } from './memberGroupConnections.js';
+import { readReport, sendContentReport } from './contentReports.js';
 import { resolveViewerTicketQrForGroup } from './memberGroupTicketQr.js';
 import { recordMemberGroupActivity } from './memberGroupActivity.js';
 import {
@@ -1762,6 +1764,7 @@ export async function listMobileGroupForumPosts(db, viewer, query = {}, now = ne
   const paged = paginateArray(projected, pagination);
   return {
     memberGroupsV1: true,
+    reportingV1: true,
     serverTime: now.toISOString(),
     groupId: group.id,
     thread: {
@@ -1782,6 +1785,53 @@ export async function listMobileGroupForumPosts(db, viewer, query = {}, now = ne
     },
     ...paged,
   };
+}
+
+function contentReporter(viewer) {
+  return {
+    id: viewer.memberId || viewer.userId,
+    name: [viewer.firstName, viewer.lastName].filter(Boolean).join(' ') || 'Member',
+    email: viewer.email,
+  };
+}
+
+export async function reportMobileForumPost(db, viewer, body = {}, now = new Date(), deps = {}) {
+  const report = readReport(body, 'MEMBER_GROUPS');
+  const { group, category } = await resolveGroupForumAccess(db, viewer, body.groupId, now.getTime());
+  const threadId = assertUuid(body.threadId, 'threadId');
+  const postId = assertUuid(body.postId, 'postId');
+  const [threads, posts] = await Promise.all([
+    readRows(db.from('forum_thread').select('id,title,is_hidden')
+      .eq('tenant_id', viewer.tenantId).eq('category_id', category.id).eq('id', threadId).limit(1)),
+    readRows(db.from('forum_post').select('id,content,image_urls,is_hidden,is_deleted,created_by,created_by_type,created_at')
+      .eq('tenant_id', viewer.tenantId).eq('thread_id', threadId).eq('id', postId).limit(1)),
+  ]);
+  const [thread, post] = [threads[0], posts[0]];
+  if (!thread || thread.is_hidden === true || !post || post.is_hidden === true || post.is_deleted === true) {
+    throw memberGroupsError(404, 'Forum post not found', MEMBER_GROUPS_ERROR_CODES.NOT_FOUND);
+  }
+  const authors = await resolveForumAuthorMap(db, viewer.tenantId, [post]);
+  const sent = await sendContentReport(db, {
+    ...report, codePrefix: 'MEMBER_GROUPS', kind: 'Forum post', tenantId: viewer.tenantId,
+    reporter: contentReporter(viewer),
+    author: { id: post.created_by, name: authors.get(post.created_by) },
+    context: [['Group', `${group.name} (${group.id})`], ['Thread', `${thread.title} (${thread.id})`], ['Post', `${post.id}, ${post.created_at}`]],
+    content: post.content, imageUrls: sanitizeForumImageUrls(post.image_urls, viewer.tenantId, deps.storageOrigin),
+  }, deps);
+  return { memberGroupsV1: true, groupId: group.id, ...sent };
+}
+
+export async function reportMobileConnectionMessage(db, viewer, body = {}, now = new Date(), deps = {}) {
+  const report = readReport(body, 'MEMBER_GROUPS');
+  const { group, isJoined } = await resolveVisibleGroup(db, viewer, body.groupId, now.getTime());
+  const message = await loadReportableConnectionMessage(db, viewer, group, isJoined, body);
+  const sent = await sendContentReport(db, {
+    ...report, codePrefix: 'MEMBER_GROUPS', kind: 'Connection message', tenantId: viewer.tenantId,
+    reporter: contentReporter(viewer), author: { id: message.senderMemberId },
+    context: [['Group', `${group.name} (${group.id})`], ['Message', `${message.id}, ${message.createdAt}`]],
+    content: message.content,
+  }, deps);
+  return { memberGroupsV1: true, groupId: group.id, ...sent };
 }
 
 export async function createMobileGroupForumThread(db, viewer, body = {}, now = new Date()) {
