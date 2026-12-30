@@ -791,6 +791,7 @@
 html.iconnect-consent * {
   --cy-primary: hsl(324 100% 41%) !important;
   --cy-primary-hover: hsl(324 100% 35%) !important;
+  --cy-widget-bg: hsl(324 100% 41%) !important; /* the round reopen-cookies button */
 }
 
 /* The portal footer shows the trial notice itself on phones. */
