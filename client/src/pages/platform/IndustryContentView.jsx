@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, SearchCheck, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, SearchCheck, Sparkles, Trash2, ImagePlus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { CONTENT_MODULES, CONTENT_TYPES, contentType, levelName, planBlock } from '@shared/industryContent.js';
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
-import { GenerateDialog, GenerationRun, StoryProfileDialog, useGenerationRun } from './IndustryGeneration';
+import { missingImages } from '@shared/industryGeneration.js';
+import { GenerateDialog, GenerationRun, MissingImagesDialog, StoryProfileDialog, useGenerationRun } from './IndustryGeneration';
 import { formatDate, getLibrary, postLibrary } from './industryLibraryApi';
 import IndustryProvisionPreview from './IndustryProvisionPreview';
 
@@ -43,6 +44,7 @@ export default function IndustryContentView({ industry, onBack }) {
   const [report, setReport] = useState(null);
   const [generating, setGenerating] = useState(null);
   const [profiling, setProfiling] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
 
   const load = useCallback(() => getLibrary({ industry: industry.id })
@@ -102,6 +104,9 @@ export default function IndustryContentView({ industry, onBack }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setGenerating({})} disabled={!data} data-testid="button-generate-library"><Sparkles className="mr-2 h-4 w-4" />Generate library</Button>
+            {data && missingImages(data.items).length > 0 && (
+              <Button variant="outline" onClick={() => setFilling(true)} data-testid="button-add-missing-images"><ImagePlus className="mr-2 h-4 w-4" />Add missing images ({missingImages(data.items).length})</Button>
+            )}
             <Button variant="outline" onClick={() => setProfiling(true)} disabled={!data} data-testid="button-story-profile">Story profile</Button>
             <Button variant="outline" onClick={checkReferences} disabled={busy || !data} data-testid="button-check-references"><SearchCheck className="mr-2 h-4 w-4" />Check references</Button>
             <Button variant="outline" onClick={() => setProvisioning(true)} disabled={!data} data-testid="button-preview-provisioning"><Eye className="mr-2 h-4 w-4" />Preview and test</Button>
@@ -213,6 +218,11 @@ export default function IndustryContentView({ industry, onBack }) {
         {editing && (
           <ContentItemEditor industryId={industry.id} item={editing} items={items} assets={data.assets}
             onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+        )}
+        {filling && (
+          <MissingImagesDialog industry={data.industry} count={missingImages(data.items).length} onClose={() => setFilling(false)}
+            onStarted={(job) => { setFilling(false); generation.drive(job); }}
+            onEditProfile={() => { setFilling(false); setProfiling(true); }} />
         )}
         {generating && (
           <GenerateDialog industry={data.industry} items={items} target={generating} onClose={() => setGenerating(null)}

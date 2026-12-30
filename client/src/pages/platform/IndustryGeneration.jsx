@@ -75,6 +75,39 @@ export function StoryProfileDialog({ industry, onClose, onSaved }) {
   );
 }
 
+export function MissingImagesDialog({ industry, count, onClose, onStarted, onEditProfile }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const missingProfile = profileProblem(industry.story_profile);
+
+  async function start() {
+    setBusy(true); setFailure('');
+    try {
+      const { job } = await postLibrary({ action: 'start_generation', industryId: industry.id, fillImages: true });
+      onStarted(job);
+    } catch (error) { setFailure(error.message); setBusy(false); }
+  }
+
+  return (
+    <Frame title="Add missing images" onClose={onClose} onSubmit={start}
+      description={`Generates ${count} ${count === 1 ? 'image' : 'images'}, each a paid AI request. Wording and approval are not changed, and existing images are kept.`}>
+      {missingProfile && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <span>Save the story profile for this industry first.</span>
+          <Button type="button" size="sm" onClick={onEditProfile}>Story profile</Button>
+        </div>
+      )}
+      {failure && <p className="text-sm text-destructive" role="alert">{failure}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit" data-testid="button-start-missing-images" disabled={busy || Boolean(missingProfile)}>
+          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Add images
+        </Button>
+      </DialogFooter>
+    </Frame>
+  );
+}
+
 /** `target` is {} for the whole library, {type} for one category or {item}. */
 export function GenerateDialog({ industry, items, target, onClose, onStarted, onEditProfile }) {
   const { item, type } = target;

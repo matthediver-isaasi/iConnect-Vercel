@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { contentType, itemRefs } from '../../shared/industryContent.js';
 import {
-  GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, batchSize, documentFields, generationOrder, profileProblem, quantityProblem, readText,
+  GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, batchSize, documentFields, generationOrder, missingImages, profileProblem, quantityProblem, readText,
 } from '../../shared/industryGeneration.js';
 import { recordAiUsageEvent } from './aiUsage.js';
 import { IMAGE_MODEL, TEXT_MODEL } from './industryAi.js';
@@ -168,7 +168,15 @@ async function startGeneration(db, body, by, ai) {
   const options = { guidance: readText(GUIDANCE_FIELDS, body.guidance) };
   let steps;
   let title;
-  if (body.itemId !== undefined) {
+  if (body.fillImages === true) {
+    // Only empty pictures are filled, so wording and approval stay as they are.
+    steps = missingImages(items).map(({ item, field }, i) => ({
+      id: `i${i + 1}`, kind: 'image', type: item.type, key: item.library_key, title: item.title, field, status: 'pending', attempts: 0,
+    }));
+    if (!steps.length) refuse('No pictures are missing.');
+    options.fillImages = true;
+    title = `Add ${steps.length} missing ${steps.length === 1 ? 'image' : 'images'}`;
+  } else if (body.itemId !== undefined) {
     const item = items.find((i) => i.id === body.itemId) || refuse('That item no longer exists.', 404);
     // Active means approved.
     if (item.status === 'active' && body.confirmOverwrite !== true) {
@@ -305,7 +313,7 @@ async function illustrate(db, ai, { job, step, industry, items, by }) {
   if (!item) return { status: 'skipped' };
   // Why the picture may not be attached, judged on the item as it is now.
   const blocked = (current) => {
-    if (current.status === 'active' && !job.options.confirmOverwrite) return failed('The item is approved, so no image was added');
+    if (current.status === 'active' && !job.options.confirmOverwrite && !job.options.fillImages) return failed('The item is approved, so no image was added');
     if (step.replace && current.revision !== step.revision) return failed(EDITED);
     if (!step.replace && current.content[step.field]) return { status: 'done' };
     return null;

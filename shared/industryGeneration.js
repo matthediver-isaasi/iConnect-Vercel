@@ -53,6 +53,11 @@ export const defaultQuantity = (key) => DEFAULT_QUANTITY[key] ?? 3;
 export const assetFields = (key, assetKind) => (contentType(key)?.fields || [])
   .filter((f) => f.kind === 'asset' && f.assetKind === assetKind);
 
+/** Picture fields that are still empty, across a library. */
+export const missingImages = (items) => items.flatMap((item) => assetFields(item.type, 'image')
+  .filter((field) => !item.content?.[field.key])
+  .map((field) => ({ item, field: field.key })));
+
 /** Document fields that apply to an item with this content. */
 export const documentFields = (key, content) => assetFields(key, 'document')
   .filter((f) => !f.requiredWhen || content?.[f.requiredWhen[0]] === f.requiredWhen[1]);

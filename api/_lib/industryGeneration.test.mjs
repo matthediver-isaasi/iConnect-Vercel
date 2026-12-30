@@ -122,6 +122,29 @@ test('approved items are overwritten only with confirmation, and never over a la
   assert.notEqual(after.content.image, before.content.image);
 });
 
+test('missing pictures are added without touching wording, approval or existing pictures', async () => {
+  const { post, industryId, items, drive, save, start } = await setup();
+  await save();
+  await drive((await start({ quantities: { news: 2 }, images: false })).body.job);
+  await drive((await start({ quantities: { news: 1 }, images: true })).body.job);
+  await post({ action: 'set_status', industryId, ids: items().map((i) => i.id), status: 'active' });
+  const before = structuredClone(items());
+
+  const done = (await drive((await start({ fillImages: true })).body.job)).job;
+  assert.equal(done.status, 'completed', JSON.stringify(done.errors));
+  assert.equal(done.total, 2);
+  for (const [index, item] of items().entries()) {
+    const { image, ...words } = item.content;
+    const { image: had, ...old } = before[index].content;
+    assert.ok(image);
+    if (had) assert.equal(image, had);
+    assert.deepEqual(words, old);
+    assert.equal(item.title, before[index].title);
+    assert.equal(item.status, 'active');
+  }
+  assert.equal((await start({ fillImages: true })).body.error, 'No pictures are missing.');
+});
+
 test('links and web addresses are never taken from the model; a document can be renewed', async () => {
   const { items, drive, save, start } = await setup({ entry: (v) => (v.content.url ? { ...v, content: { ...v.content, resourceType: 'external_link' } } : v) });
   await save();
