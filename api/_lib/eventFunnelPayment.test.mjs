@@ -143,3 +143,13 @@ test('new disabled payments are refused before recording a provider request',asy
   assert.equal(f.order.payment_requested_at,undefined);
   assert.deepEqual(funnelPaymentRequest(f.order).payment_method_types,['card']);
 });
+test('the Stripe default automatic_async capture is recorded like automatic capture',async()=>{
+  const f=fixture();await f.service.ensurePayment(f.order);
+  const intent={...[...f.intents.values()][0],status:'succeeded',amount_received:2000,capture_method:'automatic_async',
+    latest_charge:{id:'ch_async',payment_intent:f.order.payment_intent_id,status:'succeeded',livemode:false,
+      paid:true,captured:true,refunded:false,amount_refunded:0,amount_captured:2000,amount:2000,currency:'gbp',created:200}};
+  assert.equal(validateFunnelPaymentEvidence(f.order,intent).capturedCharge.id,'ch_async');
+  for(const change of [{capture_method:'manual'},{latest_charge:{...intent.latest_charge,captured:false}}]) {
+    assert.equal(validateFunnelPaymentEvidence(f.order,{...intent,...change}).capturedCharge,undefined);
+  }
+});

@@ -6,7 +6,8 @@ const normalized = value => String(value || '').trim().toLowerCase();
 const unavailable = message => { throw Object.assign(new Error(message), { statusCode: 503, accountingUnavailable: true }); };
 // Checkout may defer a customer conflict, but invoice recovery must still
 // reject it. Keep this distinct from a successful "customer not found" lookup.
-const customerReview = message => { throw Object.assign(new Error(message), { statusCode: 503, accountingCustomerReview: true }); };
+const customerReview = (message, conflict) => { throw Object.assign(new Error(message), { statusCode: 503, accountingCustomerReview: true, conflict }); };
+const describeContact = contact => `${contact.Name || 'unnamed contact'} (${contact.EmailAddress || 'no email'})`;
 export const DEFERRED_EVENT_INVOICE_MESSAGE = 'You can continue with your booking. Your invoice may take a little longer to become available.';
 
 export async function knownEventXeroContact(db, tenantId, member, provider) {
@@ -60,11 +61,16 @@ export async function lookupEventXeroContact(api, { name, email, contactId = nul
     const result = await api(`Contacts?where=${encodeURIComponent(where)}&includeArchived=true&page=${page}&pageSize=100`);
     if (!Array.isArray(result?.Contacts) || result.Contacts.length > 100) fail('Xero customer lookup was incomplete');
     if (!result.Contacts.length) {
-      if (found.size > 1) customerReview('Xero customer identity is ambiguous');
+      if (found.size > 1) {
+        customerReview('Xero customer identity is ambiguous', `More than one Xero contact matches this payer: ${
+          [...found.values()].slice(0, 4).map(describeContact).join('; ')}.`);
+      }
       const contact = [...found.values()][0];
       if (contact && (contact.ContactStatus !== 'ACTIVE'
         || (!nameOnly && normalized(contact.EmailAddress) !== normalized(email)))) {
-        customerReview('Xero customer identity requires review');
+        customerReview('Xero customer identity requires review', contact.ContactStatus !== 'ACTIVE'
+          ? `The matching Xero contact is archived: ${describeContact(contact)}.`
+          : `Xero contact ${describeContact(contact)} has a different email address from the payer (${email}).`);
       }
       return contact || null;
     }

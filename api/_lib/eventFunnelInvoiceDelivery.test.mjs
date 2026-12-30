@@ -17,9 +17,9 @@ function fixture(rows) {
 }
 test('only exact frozen invoice scope is passed to the existing provider recovery algorithm',async()=>{
   const f=fixture([{key:'original',provider:'xero',status:'pending'}]);
-  const result=await deliverFunnelInvoices({db:f.db,job,deadlineAt:5000,now:()=>0,processInvoice:async options=>{
+  const result=await deliverFunnelInvoices({db:f.db,job,deadlineAt:15000,now:()=>0,processInvoice:async options=>{
     assert.equal(options.source,'event_funnel');assert.equal(options.tenantId,'tenant');
-    assert.equal(options.bookingGroupReference,'original');assert.equal(options.deadlineAt,5000);
+    assert.equal(options.bookingGroupReference,'original');assert.equal(options.deadlineAt,15000);
     return {status:'complete'};
   }});
   assert.deepEqual(result,{status:'delivered'});
@@ -71,4 +71,9 @@ test('QuickBooks invoices use only their own provider and durable completion res
       return {status:'complete'};
     }});
   assert.equal(result.status,'delivered');
+});
+test('an invoice is not started without enough time to finish it',async()=>{
+  const f=fixture([{key:'original',provider:'xero',status:'pending'}]);
+  assert.deepEqual(await deliverFunnelInvoices({db:f.db,job,deadlineAt:8000,now:()=>0,
+    processInvoice:()=>assert.fail('not enough time')}),{status:'retry'});
 });

@@ -66,13 +66,14 @@ export async function recoverEventFunnelOrders({db,paymentFor,
   return result;
 }
 
-export async function deliverEventFunnelOrders({db,kind,deliver,limit=8,budgetMs=30000,now=()=>Date.now()}={}) {
+export async function deliverEventFunnelOrders({db,kind,deliver,limit=8,budgetMs=30000,minJobMs=1000,now=()=>Date.now()}={}) {
   if(!['invoices','confirmations','integrations'].includes(kind) || typeof deliver!=='function'
     || !Number.isInteger(limit) || limit<1 || limit>20 || !Number.isFinite(budgetMs) || budgetMs<1000 || budgetMs>45000) {
     throw new Error('Invalid funnel delivery configuration');
   }
   const deadline=now()+budgetMs,result={checked:0,delivered:0,retry:0,needs_review:0};
-  for(let index=0;index<limit && now()<deadline-1000;index++) {
+  // Never claim an order that no longer has time to be delivered properly.
+  for(let index=0;index<limit && now()<deadline-minJobMs;index++) {
     const claim=await db.rpc('event_funnel_delivery_claim',{p_kind:kind,p_limit:1});
     if(claim.error || !Array.isArray(claim.data)) throw new Error('Funnel delivery queue unavailable');
     const job=claim.data[0];if(!job) break;

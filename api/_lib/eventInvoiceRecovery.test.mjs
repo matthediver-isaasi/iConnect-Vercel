@@ -586,3 +586,57 @@ test('cron secret is mandatory; no query/header fallback or missing-secret open 
     { method: 'GET', headers: {}, query: { secret: 'secret' } }, res);
   assert.equal(res.code, 401);
 });
+
+test('the adapter reports a write as sent only once it is handed to the network', async () => {
+  let fail = false, guarded = 0;
+  const adapter = await createEventInvoiceRecoveryXero({
+    db: tokenDb(), row: row(), identity: 'operation', deadlineAt: Date.now() + 30_000,
+    guard: async () => { if (fail && ++guarded) throw new Error('lease lost'); },
+    fetchImpl: async () => { throw new Error('connection reset'); },
+  });
+  fail = true;
+  await assert.rejects(adapter.createInvoice(), /lease lost/);
+  assert.equal(adapter.writeSent('invoice'), false);
+  fail = false;
+  await assert.rejects(adapter.createInvoice(), /transport_ambiguous/);
+  assert.equal(adapter.writeSent('invoice'), true);
+});
+
+test('only a provably unsent write releases its marker', async () => {
+  for (const [sent, expected] of [[false, 'invoice_unsent'], [true, null], [undefined, null]]) {
+    const db = mockDb();
+    await processEventInvoiceRecovery({ db, providerFactory: async () => ({
+      findInvoices: async () => [], findPayments: async () => [],
+      ...(sent === undefined ? {} : { writeSent: () => sent }),
+      createInvoice: async () => { throw new Error('stopped'); },
+    }) });
+    assert.equal(db.calls.at(-1)[1].p_rejected_write, expected);
+  }
+});
+
+test('a write is not marked as started without time to finish it', async () => {
+  const db = mockDb();
+  const result = await processEventInvoiceRecovery({ db, deadlineAt: Date.now() + 3000,
+    providerFactory: async () => ({ findInvoices: async () => [], findPayments: async () => [],
+      createInvoice: async () => assert.fail('must not write') }) });
+  assert.equal(result.status, 'retry');
+  assert.equal(db.calls.at(-1)[1].p_reason, 'time_budget');
+  assert.ok(!db.calls.some(([name]) => name.endsWith('start_write')));
+});
+
+test('a contact conflict is described to administrators', async () => {
+  const job = row();
+  job.snapshot.bookingContractVersion = 2;
+  job.snapshot.invoice.Contact = { Name: 'Buyer' };
+  job.snapshot.contact = { name: 'Buyer', email: 'buyer@example.test', provenance: { kind: 'guest' } };
+  const adapter = await createEventInvoiceRecoveryXero({
+    db: tokenDb(), row: job, identity: 'operation', guard: async () => {}, deadlineAt: Date.now() + 30_000,
+    fetchImpl: async url => ({ ok: true, status: 200, json: async () => ({ Contacts: url.includes('&page=1&')
+      ? [{ ContactID: 'c1', Name: 'Buyer', EmailAddress: 'other@example.test', ContactStatus: 'ACTIVE' }] : [] }) }),
+  });
+  await assert.rejects(adapter.prepareInvoice(), error => {
+    assert.equal(error.code, 'invoice_customer_identity_unverified');
+    assert.match(error.detail, /other@example\.test.*different email address/);
+    return true;
+  });
+});

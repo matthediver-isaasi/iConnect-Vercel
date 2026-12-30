@@ -133,7 +133,7 @@
 - [Membership amendment policy](membership-amendment-policy.md) — approved mid-term changes cover collection, credit and refund, preserving purchase evidence and expiry by default.
 - [Badge instructions lifecycle](badge-instructions-lifecycle.md) — removal retains private guidance; failed deletion requires recoverable, fenced storage disposal. Also [Badge renderer rasterising](badge-renderer-rasterising.md) — mm SVGs get density twice in libvips; PNG text uses bundled outlines, never system fonts.
 - [Individual training funds](individual-training-fund-terminology.md) — member-owned vouchers, not legacy organisation funds; valid for all membership renewal types.
-- [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises. [About-me Job Title](about-me-job-title.md): no placeholder.
+- [Member payment wording](member-payment-wording.md) — simplify copy without inventing dates, membership types, mandate reuse or renewal promises.
 - [Team directory dates](team-directory-date-policy.md) / [activity chronology](member-activity-chronology.md) — join = record creation; historical invoices order by occurrence, not import.
 - [Guest registration associations](guest-registration-association-policy.md) — explicit direct group selection never implies an organisation or changes historical registration details.
 - [Stripe payout reporting policy](stripe-payout-report-policy.md) — BNMS reconciliation is read-only; historical matching claims require evidence, and multiple invoice links never imply allocations.
@@ -196,3 +196,4 @@
 - [Public status page scope](public-status-page-policy.md) — customer services only; a red membership reconciliation heartbeat may be record-only stages.
 - [Payment review cases and admin selection](payment-review-and-admin-roles.md) — only named, saved cases skip run failure; never pick administrators by membership role.
 - [Sample content safety](sample-content-safety.md) — nothing outbound for samples; "Keep this" stays sample; new referencing tables need removal rules.
+- [Unbilled funnel orders](event-funnel-unbilled-orders.md) — async capture default, unsent-write release, cancelled orders need owner decision.

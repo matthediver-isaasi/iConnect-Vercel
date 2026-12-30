@@ -57,6 +57,7 @@ import { exerciseFunnelCollections } from './eventFunnelCollections.postgres.sce
 import { exerciseFunnelDiscount } from './eventFunnelDiscount.postgres.scenarios.mjs';
 import { exerciseFunnelStepBlocks } from './eventFunnelStepBlocks.postgres.scenarios.mjs';
 import { exerciseFunnelStagedCheckout } from './eventFunnelStagedCheckout.postgres.scenarios.mjs';
+import { exerciseFunnelInvoiceUnblock } from './eventFunnelInvoiceUnblock.postgres.scenarios.mjs';
 import { exerciseFunnelLifecycle } from './eventFunnelLifecycle.postgres.scenarios.mjs';
 
 test('shared funnel holds serialize ordinary/commercial stock, preserve failed edits and pin uncertain payment stock', { timeout: 60000 }, async () => {
@@ -277,6 +278,7 @@ test('shared funnel holds serialize ordinary/commercial stock, preserve failed e
     await exerciseFunnelLifecycle({db,connect,uuid,tenant,sql});
     await exerciseFunnelStagedCheckout({db,uuid,tenant,member,sql});
     await exerciseEventEmailAudiences({db,sql,tenant,member});
+    await exerciseFunnelInvoiceUnblock({db,sql});
   } finally {
     if(gateway)await gateway.stop();
     await Promise.all(clients.map(c=>c.end()));

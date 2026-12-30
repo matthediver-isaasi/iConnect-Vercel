@@ -4,6 +4,10 @@ import { deliverFunnelQuickBooks } from './eventFunnelQuickBooks.js';
 import { recordFunnelIssuedInvoice } from './eventFunnelIssuedInvoice.js';
 import { deliverFunnelInvoiceEmail } from './eventFunnelInvoiceEmail.js';
 
+// An accounting attempt needs lookups plus up to four writes. Starting it with
+// less than this risks running out of time part-way through a write.
+export const MIN_INVOICE_BUDGET_MS=12000;
+
 // Reuse the battle-tested provider ambiguity/tax/settlement algorithm, but never
 // put aggregate charges in the legacy one-payment-one-event ownership table.
 export function funnelInvoiceRecoveryDatabase(db) {
@@ -36,6 +40,7 @@ export async function deliverFunnelInvoices({db,job,deadlineAt=Date.now()+20000,
       continue;
     }
     if(invoice.provider!=='xero') {outcomes.push('needs_review');continue;}
+    if(deadlineAt-now()<MIN_INVOICE_BUDGET_MS) {outcomes.push('retry');continue;}
     const result=await processInvoice({db:funnelInvoiceRecoveryDatabase(db),tenantId:job.tenant_id,
       source:'event_funnel',bookingGroupReference:invoice.key,deadlineAt,providerFactory,now,
       onVerifiedInvoice:({row,invoice})=>recordFunnelIssuedInvoice({db,row,invoice})});

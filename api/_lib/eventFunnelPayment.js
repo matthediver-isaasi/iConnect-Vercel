@@ -28,7 +28,9 @@ export function validateFunnelPaymentEvidence(order, intent) {
   // Missing/ambiguous charge dates must hold invoice delivery for review rather
   // than erase a paid registration. Never substitute PI creation for paid time.
   const charge=intent.latest_charge;
-  const captured= intent.status==='succeeded' && intent.capture_method==='automatic'
+  // automatic_async is the Stripe API default when capture_method is omitted.
+  // It still captures automatically; manual capture is never accepted.
+  const captured= intent.status==='succeeded' && ['automatic','automatic_async'].includes(intent.capture_method)
     && charge && typeof charge==='object' && /^ch_[A-Za-z0-9]+$/.test(charge.id || '')
     && charge.payment_intent===intent.id && charge.status==='succeeded'
     && charge.livemode===intent.livemode && charge.paid===true && charge.captured===true

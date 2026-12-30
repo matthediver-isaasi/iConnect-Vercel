@@ -58,10 +58,18 @@ export async function recoverFunnelReversal({db,tenantId,orderId,operationId,dea
         &&operation.card_receipt.currency?.toUpperCase()===order.currency?.toUpperCase()?'complete':'needs_review',
     };
     const provider=await providerFor(order.snapshot.paymentAuthority);
+    // Orders paid without captured charge proof still name their own charge on
+    // the original intent. The card step re-verifies it before any refund.
+    let chargeId=order.verified_payment?.capturedCharge?.id;
+    if(!chargeId) {
+      const intent=await provider.retrieve(order.payment_intent_id);
+      if(intent?.id===order.payment_intent_id&&intent.status==='succeeded')
+        chargeId=typeof intent.latest_charge==='string'?intent.latest_charge:intent.latest_charge?.id;
+    }
     return recoverCard({provider,store:createFunnelCardReversalStore({db,tenantId,orderId,operationId}),
       operation:{id:operationId,tenantId,orderId,state:operation.card_state,amountMinor:amounts.card,
         chargeAmountMinor:Number(order.payable_minor),paymentIntentId:order.payment_intent_id,
-        chargeId:order.verified_payment?.capturedCharge?.id,currency:order.currency,authority:order.snapshot.paymentAuthority,
+        chargeId,currency:order.currency,authority:order.snapshot.paymentAuthority,
         knownRefunds:history.filter(r=>r.id!==operationId&&r.card_receipt).map(r=>({...r.card_receipt,status:'succeeded'}))}});
   });
   await attempt('training',async()=>{

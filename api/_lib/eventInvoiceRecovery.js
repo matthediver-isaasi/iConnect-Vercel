@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto';
 
 export class EventInvoiceRecoveryError extends Error {
-  constructor(code, { retry = false, retryAfter = null } = {}) {
+  constructor(code, { retry = false, retryAfter = null, detail = null } = {}) {
     super(code);
     this.code = code;
+    // Administrator-readable context. Never provider payloads or credentials.
+    this.detail = detail;
     this.retry = retry;
     this.retryAfter = retryAfter;
   }
 }
+
+// A write is never marked as started unless there is time left to finish it.
+export const MIN_INVOICE_WRITE_MS = 8_000;
+export const MIN_PAYMENT_WRITE_MS = 4_000;
 
 export const recoveryIdentity = (tenantId, source, group) =>
   `event-${createHash('sha256').update(JSON.stringify([tenantId, source, group])).digest('hex').slice(0, 48)}`;
@@ -143,6 +149,7 @@ export async function processEventInvoiceRecovery({
   };
   let invoice = null;
   let activeWrite = null;
+  let provider;
   try {
     if (row.snapshot?.paymentMethod === 'stripe' && row.snapshot?.settlement
       && row.snapshot.settlement.livemode !== true) {
@@ -152,7 +159,6 @@ export async function processEventInvoiceRecovery({
     if (!validRecoverySnapshot(row.snapshot) && !unresolved) throw new EventInvoiceRecoveryError('snapshot_unavailable');
     await guard();
     const factory = providerFactory || (await import('./eventInvoiceRecoveryXero.js')).createEventInvoiceRecoveryXero;
-    let provider;
     if (unresolved) {
       const saved = await rpc('tax_authority', { p_id: row.id, p_token: row.lease_token });
       let resolved = saved;
@@ -184,6 +190,7 @@ export async function processEventInvoiceRecovery({
       // potentially ambiguous provider write.
       if (provider.prepareInvoice) await provider.prepareInvoice();
       await guard();
+      if (deadlineAt - now() < MIN_INVOICE_WRITE_MS) throw new EventInvoiceRecoveryError('time_budget', { retry: true });
       if (!await rpc('start_write', { p_id: row.id, p_token: row.lease_token, p_kind: 'invoice' })) {
         throw new EventInvoiceRecoveryError('invoice_creation_ambiguous');
       }
@@ -208,6 +215,7 @@ export async function processEventInvoiceRecovery({
           throw new EventInvoiceRecoveryError('invoice_settlement_mismatch');
         }
         await guard();
+        if (deadlineAt - now() < MIN_PAYMENT_WRITE_MS) throw new EventInvoiceRecoveryError('time_budget', { retry: true });
         if (!await rpc('start_write', { p_id: row.id, p_token: row.lease_token, p_kind: 'payment' })) {
           throw new EventInvoiceRecoveryError('payment_creation_ambiguous');
         }
@@ -231,10 +239,15 @@ export async function processEventInvoiceRecovery({
     const cooldown = error.code === 'provider_rate_limited' ? providerCooldown(error.retryAfter, now(), random) : null;
     const next = cooldown || new Date(now() + Math.min(3_600_000, 60_000 * 2 ** Math.min(row.attempts || 1, 6))
       + Math.floor(random() * 30_000)).toISOString();
+    // Only a provider that can prove the write never left releases its marker.
+    const unsent = activeWrite && provider?.writeSent?.(activeWrite) === false;
     const retained = await recoveryRpc(db, 'finish', {
       p_id: row.id, p_token: row.lease_token, p_status: retry ? 'retry' : 'needs_review',
       p_next: retry ? next : null, p_cooldown: cooldown,
-      p_rejected_write: error.code === 'provider_rate_limited' ? activeWrite : null,
+      p_rejected_write: error.code === 'provider_rate_limited' ? activeWrite
+        : unsent ? `${activeWrite}_unsent` : null,
+      // Only the funnel journal accepts the extra detail argument.
+      ...(row.source === 'event_funnel' ? { p_reason_detail: error.detail || null } : {}),
       p_reason: known ? error.code : 'provider_or_transport_unavailable',
       p_invoice_id: invoice?.InvoiceID || null, p_invoice_number: invoice?.InvoiceNumber || null,
     }, deadlineAt + 5000);

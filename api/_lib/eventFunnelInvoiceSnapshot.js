@@ -4,7 +4,9 @@ import { simpleEventInvoiceLines, complexEventInvoiceLines, invoiceContactPayloa
 import { validRecoverySnapshot, validRecoveryTaxIntent } from './eventInvoiceRecovery.js';
 
 const clone=value=>structuredClone(value);
-const fail=message=>{throw Object.assign(new Error(message),{code:'FUNNEL_INVOICE_EVIDENCE_INVALID'});};
+const fail=(message,reasonCode='invoice_preparation_failed')=>{
+  throw Object.assign(new Error(message),{code:'FUNNEL_INVOICE_EVIDENCE_INVALID',reasonCode});
+};
 
 /** No mutable catalogue/settings reads and no provider calls. */
 export function buildFunnelInvoiceSnapshots(input) {
@@ -14,19 +16,19 @@ export function buildFunnelInvoiceSnapshots(input) {
     if(!job.applicable) return {...job,status:'not_applicable',snapshot:null};
     try {
       if(!/^\d{4}-\d{2}-\d{2}$/.test(plan.invoiceDate || '')
-        ||new Date(plan.invoiceDate).toISOString().slice(0,10)!==plan.invoiceDate) fail('Original invoice date is missing');
+        ||new Date(plan.invoiceDate).toISOString().slice(0,10)!==plan.invoiceDate) fail('Original invoice date is missing','original_invoice_date_missing');
       const contexts=job.events.flatMap(event=>event.registrationLines.filter(line=>line.payableMinor>0)
         .map(line=>line.priceSnapshot?.commercial));
       const context=contexts[0],provider=context?.accounting,settings=context?.accountingSettings;
       if(!provider?.connectionId||!provider.company||!settings
-        ||contexts.some(value=>JSON.stringify(value.accounting)!==JSON.stringify(provider))) fail('Original accounting company is missing or inconsistent');
+        ||contexts.some(value=>JSON.stringify(value.accounting)!==JSON.stringify(provider))) fail('Original accounting company is missing or inconsistent','accounting_company_unverified');
       const lineAllocations=[];
       const lines=job.events.flatMap(event=>event.registrationLines.filter(line=>line.payableMinor>0).flatMap(line=>{
         const price=line.priceSnapshot;
         const accountCode=price.accountCode || settings.xero_sales_account_code || '200';
         const ticket={id:line.ticketId,name:price.ticketName,vat_rate_key:price.tax?.key,
           vat_rate_percentage:price.tax?.percentage,invoice_line_amount_type:price.tax?.lineAmountType};
-        if(price.tax?.lineAmountType!=='Inclusive') fail('Original checkout tax policy is missing');
+        if(price.tax?.lineAmountType!=='Inclusive') fail('Original checkout tax policy is missing','checkout_tax_unverified');
         const eventData={title:price.eventTitle,internal_reference:price.eventReference,
           pricing_config:{ticket_classes:[ticket]}};
         const attendee=row=>({first_name:row.row?.attendee_first_name,last_name:row.row?.attendee_last_name,
@@ -64,15 +66,15 @@ export function buildFunnelInvoiceSnapshots(input) {
       ].filter(Boolean).join('\n\n');
       const stripped=lines.map(({_invoiceLineAmountType,_checkoutTaxPercentage,...line})=>line);
       if(stripped.reduce((sum,line)=>sum+Math.round(line.Quantity*line.UnitAmount*100),0)!==job.amountMinor) {
-        fail('Frozen invoice total does not match allocated payment');
+        fail('Frozen invoice total does not match allocated payment','invoice_total_mismatch');
       }
-      if(!plan.invoiceCustomer?.name||!plan.invoiceCustomer?.provenance) fail('Original accounting customer is missing');
+      if(!plan.invoiceCustomer?.name||!plan.invoiceCustomer?.provenance) fail('Original accounting customer is missing','accounting_customer_missing');
       const due=new Date(`${plan.invoiceDate}T00:00:00Z`);due.setUTCDate(due.getUTCDate()+30);
       const charge=order.verified_payment?.capturedCharge;
       let settlement=null;
       if(job.paymentMethod==='card') {
         if(!charge||charge.amountMinor!==order.payable_minor||charge.currency!==job.currency
-          ||charge.livemode!==true||!Number.isFinite(Date.parse(charge.paidAt))) fail('Captured live charge evidence requires review');
+          ||charge.livemode!==true||!Number.isFinite(Date.parse(charge.paidAt))) fail('Captured live charge evidence requires review','captured_charge_unverified');
         settlement={...job.settlement,paymentIntentId:order.payment_intent_id,status:'succeeded',
           amount:job.amountMinor/100,currency:job.currency,paidAt:charge.paidAt,chargeId:charge.id,
           amountReceived:order.payable_minor,captured:true,livemode:true,
@@ -98,10 +100,10 @@ export function buildFunnelInvoiceSnapshots(input) {
         if(stripped.some(line=>!line.TaxType||!Number.isFinite(line.TaxAmount))) {
           snapshot.taxResolution={version:1,kind:'future_checkout_provider_tax',capturedAt:`${plan.invoiceDate}T00:00:00.000Z`};
         }
-        if(!validRecoverySnapshot(snapshot)&&!validRecoveryTaxIntent(snapshot)) fail('Original invoice tax or payment evidence requires review');
+        if(!validRecoverySnapshot(snapshot)&&!validRecoveryTaxIntent(snapshot)) fail('Original invoice tax or payment evidence requires review','invoice_evidence_unverified');
         return {...job,provider:'xero',status:'pending',snapshot};
       }
-      if(provider.name!=='quickbooks'||!['production','sandbox'].includes(provider.environment)) fail('Unsupported original accounting provider');
+      if(provider.name!=='quickbooks'||!['production','sandbox'].includes(provider.environment)) fail('Unsupported original accounting provider','accounting_provider_unsupported');
       // Provider-neutral financial lines, never reinterpret a Xero ledger code
       // as a QuickBooks ItemRef. The shared queue resolves the captured mapping.
       const snapshot={
@@ -122,7 +124,8 @@ export function buildFunnelInvoiceSnapshots(input) {
     } catch(error) {
       // Keep the original allocations; do not fall back to current settings or
       // the other accounting provider after a failed preparation.
-      return {...job,status:'needs_review',snapshot:null,reason:'Original invoice preparation requires review'};
+      return {...job,status:'needs_review',snapshot:null,reason:'Original invoice preparation requires review',
+        reasonCode:error.reasonCode || 'invoice_preparation_failed'};
     }
   });
 }

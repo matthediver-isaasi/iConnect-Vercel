@@ -92,12 +92,15 @@ export async function createEventInvoiceRecoveryXero({
     return typeof query.abortSignal === 'function'
       ? query.abortSignal(AbortSignal.timeout(Math.min(5000, remaining))) : query;
   };
-  const request = async (url, init) => {
+  // Whether the current invoice/payment POST was handed to the network.
+  const sent = { invoice: false, payment: false };
+  const request = async (url, init, onSend = null) => {
     await guard();
     if (++requests > 8) throw new EventInvoiceRecoveryError('request_budget', { retry: true });
     const remaining = deadlineAt - Date.now();
     if (remaining <= 0) throw new EventInvoiceRecoveryError('time_budget', { retry: true });
     let response;
+    onSend?.();
     try {
       response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(Math.min(8000, remaining)) });
     } catch {
@@ -159,12 +162,12 @@ export async function createEventInvoiceRecoveryXero({
     if (saved.error || saved.data?.length !== 1) throw new EventInvoiceRecoveryError('provider_credentials_not_saved');
     accessToken = auth.access_token;
   }
-  const api = (path, method = 'GET', body = null, key = null) => request(`https://api.xero.com/api.xro/2.0/${path}`, {
+  const api = (path, method = 'GET', body = null, key = null, onSend = null) => request(`https://api.xero.com/api.xro/2.0/${path}`, {
     method,
     headers: { Authorization: `Bearer ${accessToken}`, 'xero-tenant-id': snapshot.provider.xeroTenantId,
       Accept: 'application/json', 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  }, onSend);
   const paymentReference = `${identity}:${snapshot.settlement?.paymentIntentId || ''}`;
   const query = (field, value) => `?where=${encodeURIComponent(`${field}==${JSON.stringify(value)}`)}`;
   const single = (data, field) => {
@@ -322,14 +325,22 @@ export async function createEventInvoiceRecoveryXero({
     // invoices). Work frozen without an address keeps its ContactID only.
     if (snapshot.bookingContractVersion === 2) {
       const payer = snapshot.contact;
-      if (!payer?.provenance || !payer.name || payer.providerBindingConflict) throw new EventInvoiceRecoveryError('invoice_customer_identity_unverified');
+      if (!payer?.provenance || !payer.name || payer.providerBindingConflict) {
+        throw new EventInvoiceRecoveryError('invoice_customer_identity_unverified', {
+          detail: payer?.providerBindingConflict
+            ? 'The payer is saved against a customer in a different Xero company.'
+            : 'The checkout did not record a complete payer for this invoice.',
+        });
+      }
       let existing;
       try {
         existing = await lookupEventXeroContact(api, { name: payer.name, email: payer.email,
           contactId: payer.providerCustomerId || null, organization: payer.isOrganization === true });
       } catch (error) {
         if (error instanceof EventInvoiceRecoveryError) throw error;
-        throw new EventInvoiceRecoveryError('invoice_customer_identity_unverified');
+        throw new EventInvoiceRecoveryError('invoice_customer_identity_unverified', {
+          detail: error.conflict || 'The Xero customer lookup did not return one clear match for this payer.',
+        });
       }
       if (existing) contact = { ContactID: existing.ContactID,
         ...(payer.invoicingAddress ? { Addresses: [invoicingAddressToXero(payer.invoicingAddress)] } : {}) };
@@ -405,6 +416,7 @@ export async function createEventInvoiceRecoveryXero({
   };
   return {
     prepareInvoice: prepareInvoiceContact,
+    writeSent: kind => sent[kind],
     async resolveTaxIntent() {
       if (snapshot.taxResolution?.kind !== 'future_checkout_provider_tax' || discovery) {
         throw new EventInvoiceRecoveryError('tax_intent_invalid');
@@ -473,6 +485,7 @@ export async function createEventInvoiceRecoveryXero({
       return data.Payments;
     },
     async createInvoice() {
+      sent.invoice = false;
       if (discovery && (await discover()).invoices.length) throw new EventInvoiceRecoveryError('invoice_creation_ambiguous');
       if (row.invoice_id || row.payment_id) {
         throw new EventInvoiceRecoveryError('invoice_creation_ambiguous');
@@ -509,7 +522,7 @@ export async function createEventInvoiceRecoveryXero({
       return single(await api('Invoices', 'POST', {
         Invoices: [{ ...snapshot.invoice, Contact: contact, LineItems: snapshot.invoice.LineItems.map((line, i) =>
           i === 0 ? { ...line, Description: String(line.Description || '') + customerSuffix } : { ...line }) }],
-      }, `${identity}-invoice`), 'Invoices');
+      }, `${identity}-invoice`, () => { sent.invoice = true; }), 'Invoices');
     },
     validateInvoice(invoice) {
       const legacy = legacyInvoiceIds.has(invoice?.InvoiceID);
@@ -534,6 +547,7 @@ export async function createEventInvoiceRecoveryXero({
       }
     },
     async createPayment(invoice) {
+      sent.payment = false;
       if (snapshot.settlement?.livemode !== true) throw new EventInvoiceRecoveryError('settlement_live_mode_unverified');
       if (discovery && (await discover()).payments.length) throw new EventInvoiceRecoveryError('payment_creation_ambiguous');
       const code = snapshot.settlement.accountCode;
@@ -549,7 +563,7 @@ export async function createEventInvoiceRecoveryXero({
         Invoice: { InvoiceID: invoice.InvoiceID }, Account: { Code: code },
         Date: snapshot.settlement.paidAt.slice(0, 10), Amount: snapshot.settlement.amount,
         Reference: paymentReference,
-      }] }, `${identity}-payment`), 'Payments');
+      }] }, `${identity}-payment`, () => { sent.payment = true; }), 'Payments');
     },
     validatePayment(payment, invoice) {
       const legacyPayment = discovery && payment?.Reference === legacyPaymentReference;

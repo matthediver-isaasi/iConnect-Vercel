@@ -53,3 +53,17 @@ test('financial completion cannot hide missing booking cleanup',async()=>{
   assert.equal(result.outcomes.cleanup.status,'needs_review');
   assert.equal(result.status,'needs_review');
 });
+for(const [label,evidence,expectedReads] of [['with',{capturedCharge:{id:'ch_1'}},0],['without',{},1]]) {
+  test(`card refunds reach the original charge ${label} captured charge evidence`,async()=>{
+    const f=fixture();f.operation.allocations[0].cardMinor=100;f.recoverCredit=async()=>({status:'complete'});
+    Object.assign(f.order,{currency:'GBP',payable_minor:200,payment_intent_id:'pi_1',snapshot:{paymentAuthority:{mode:'live'}},
+      verified_payment:{id:'pi_1',...evidence}});
+    let reads=0;
+    f.providerFor=async()=>({retrieve:async id=>{reads++;return {id,status:'succeeded',latest_charge:{id:'ch_1'}};}});
+    f.recoverCard=async({operation})=>{
+      assert.equal(operation.chargeId,'ch_1');assert.equal(operation.paymentIntentId,'pi_1');return {status:'complete'};
+    };
+    const result=await recoverFunnelReversal(f);
+    assert.equal(result.outcomes.card.status,'complete');assert.equal(reads,expectedReads);
+  });
+}

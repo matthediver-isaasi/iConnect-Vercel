@@ -65,6 +65,7 @@ import { registrationGroupMatches } from "../../../shared/eventRegistrationSearc
 import EventFunnelCancellationRecovery from "@/components/booking/EventFunnelCancellationRecovery";
 import EventFunnelJourneyCheckouts from "@/components/booking/EventFunnelJourneyCheckouts";
 import EventInvoiceRecoveryDialog from "@/components/events/EventInvoiceRecoveryDialog";
+import EventFunnelInvoiceIssues from "@/components/events/EventFunnelInvoiceIssues";
 import { funnelCheckoutPositionLabel } from "@/lib/eventFunnelJourneyCheckouts";
 import {
   formatRegistrationCreditBreakdown,
@@ -2006,6 +2007,7 @@ export default function EventRegistrationReport() {
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-full">
+      {accessChecked && isAdmin && <EventFunnelInvoiceIssues scope={memberInfo?.tenant_id} />}
       {canReprocessCpd && <Card data-testid="cpd-replay-toolbar">
         <CardHeader className="pb-3"><CardTitle className="text-base">Reprocess CPD points</CardTitle></CardHeader>
         <CardContent className="space-y-3">

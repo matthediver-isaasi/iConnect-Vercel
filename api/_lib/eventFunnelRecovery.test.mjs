@@ -80,3 +80,9 @@ test('a duplicate attendee at finalization is reported as a permanent, specific 
   await assert.rejects(createFunnelRecoveryPaymentAdapter({db:unrelated,tenantId:'tenant',providerFor:()=>null}).store.finalize('order',{method:'account'}),
     {message:'Original registration commit requires retry'});
 });
+test('an order is not claimed when too little time remains to deliver it',async()=>{
+  const {deliverEventFunnelOrders:deliverOrders}=await import('./eventFunnelRecovery.js');
+  const result=await deliverOrders({db:{rpc:()=>assert.fail('no claim')},kind:'invoices',deliver:()=>{},
+    budgetMs:10000,minJobMs:13000,now:()=>0});
+  assert.equal(result.checked,0);
+});

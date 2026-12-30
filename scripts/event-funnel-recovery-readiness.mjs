@@ -21,6 +21,7 @@ export const FUNNEL_FOLLOW_UP_RELEASES = Object.freeze({
   'membership-revocation': ['202712100001_event_funnel_membership_revocation.sql'],
   'order-review-holds': ['202712180002_event_funnel_order_review_holds.sql'],
   'event-deletion-detach': ['202712280001_event_funnel_event_deletion_detach.sql'],
+  'invoice-unblock': ['202802020001_event_funnel_invoice_unblock.sql'],
 });
 
 // Exact reviewed SQL for each follow-up file. A changed source must be
@@ -43,6 +44,7 @@ export const FUNNEL_FOLLOW_UP_SHA256 = Object.freeze({
   '202712100001_event_funnel_membership_revocation.sql': '652ac281b51dad99e6a476c973049974ba399a495d562813fe0ccbcfc45a3650',
   '202712180002_event_funnel_order_review_holds.sql': 'a0ad83511727902b2ef4035d7aae166a15c190fd6ce439efbec88840817a1252',
   '202712280001_event_funnel_event_deletion_detach.sql': 'abe81f8be3f67b883b69d89c4bd7d99bf2f217ebcad4038d002a54fc8a4e329b',
+  '202802020001_event_funnel_invoice_unblock.sql': 'b40ff156007ab4647ae357e9f465ad6be5fa9a40c0dee60094a1aeaba7743dc2',
 });
 
 export async function inspectManifest(directory = new URL('../supabase/migrations/', import.meta.url), release = 'base') {

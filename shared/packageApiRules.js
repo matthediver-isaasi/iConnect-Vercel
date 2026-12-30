@@ -26,7 +26,7 @@ const COMMITMENT_RULES = rule(ALWAYS,
     'public/(?:pending-po|checkin-qr|membership-invoice-pdf|event-waiting-list-removal|group-booking|dd-invitations|award-certificate|sales-ticket-registration|form-payment|form-payment-providers)',
     'public/fundraising/confirm-donation', 'speaker-awards/certificate', 'reports/attendee-cpd-certificate',
     'membership/(?:dd-self-service|mandate-replacement|historical-invoice|historical-invoices|historical-dd|historical-dd-invoice|monthly-recovery|direct-debit|member-history|payment-plan)',
-    'admin/(?:dd-cancellation-requests|gocardless-dd|gocardless-mandate-discovery|stripe-membership-webhooks|event-invoice-diagnose|event-invoice-retry|membership-invoice-retry|membership-payment-reconcile|form-invoice-settlement|pending-scheduled-jobs)',
+    'admin/(?:dd-cancellation-requests|gocardless-dd|gocardless-mandate-discovery|stripe-membership-webhooks|event-invoice-diagnose|event-invoice-retry|event-funnel-invoice-issues|membership-invoice-retry|membership-payment-reconcile|form-invoice-settlement|pending-scheduled-jobs)',
     'admin/members/[^/]+/gocardless-mandate', 'event-funnels/(?:reversals|invoices)',
     'xero/(?:callback|disconnect)', 'quickbooks/(?:callback|disconnect)',
     // Zoho sync is to be retired and is not sold.
