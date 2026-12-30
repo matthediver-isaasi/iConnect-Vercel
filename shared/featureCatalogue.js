@@ -486,7 +486,7 @@ export const EXCLUDED_SCREENS = {
   `),
   'Zoho sync (to be retired later)': words(`/admin/zoho-crm-sync`),
   'Signup and platform-owner pages (not sold to tenants)': words(`
-    /signup /register /signup-verify /iconnect/launch-workshop /iconnect/yourmembership-alternative /yourmembership-alternative /iconnect/case-studies /iconnect/case-studies/:slug /case-studies/* /iconnect/book-demo /iconnect/privacy /aire/support /iconnect/platform /iconnect/launch-partnership /iconnect/pricing /iconnect/solutions /iconnect/commercial /iconnect/signature /iconnect/bespoke /saas/* /platform /platform/setup /platform/login /platform/admin
+    /signup /register /signup-verify /iconnect/launch-workshop /iconnect/yourmembership-alternative /yourmembership-alternative /iconnect/case-studies /iconnect/case-studies/:slug /case-studies/* /iconnect/book-demo /iconnect/privacy /aire/support /aire/privacy /aire/terms /iconnect/platform /iconnect/launch-partnership /iconnect/pricing /iconnect/solutions /iconnect/commercial /iconnect/signature /iconnect/bespoke /saas/* /platform /platform/setup /platform/login /platform/admin
   `),
   'Not-found catch-all': words(`/* *`),
 };

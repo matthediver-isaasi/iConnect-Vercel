@@ -470,6 +470,7 @@ import CaseStudies from "./CaseStudies";
 import BookDemo from "./BookDemo";
 import SalesPrivacy from "./SalesPrivacy";
 import AireSupport from "./AireSupport";
+import AireLegal from "./AireLegal";
 import SalesCommercial from "./SalesCommercial";
 import YourMembershipAlternative from "./YourMembershipAlternative";
 
@@ -1763,7 +1764,7 @@ function isRootDomain() {
            hostname === 'www.iconn.app' ||
            // Preview of the sales page away from the live domain.
            (hostname === 'localhost' || hostname === 'dev.iconn.app' || hostname.endsWith('.replit.dev'))
-               && /^\/(iconnect|saas|yourmembership-alternative|case-studies|aire\/support)(\/|$)/i.test(window.location.pathname);
+               && /^\/(iconnect|saas|yourmembership-alternative|case-studies|aire)(\/|$)/i.test(window.location.pathname);
 }
 
 // Links shared before a page moved.
@@ -1785,6 +1786,8 @@ function SaasRoutes() {
             <Route path="/iconnect/book-demo" element={<BookDemo />} />
             <Route path="/iconnect/privacy" element={<SalesPrivacy />} />
             <Route path="/aire/support" element={<AireSupport />} />
+            <Route path="/aire/privacy" element={<AireLegal />} />
+            <Route path="/aire/terms" element={<AireLegal page="terms" />} />
             <Route path="/iconnect/platform" element={<SalesPlatform />} />
             <Route path="/iconnect/launch-partnership" element={<SalesPartnership />} />
             <Route path="/iconnect/pricing" element={<SalesPricing />} />

@@ -13,7 +13,7 @@ import {
   AIRE_FAQS, AIRE_MEMBERSHIP_HELP, AIRE_SUPPORT_DESCRIPTION, AIRE_SUPPORT_INTRO, AIRE_SUPPORT_TITLE, AIRE_TECHNICAL_HELP,
   DEVICE_TYPES, ISAASI_ADDRESS, ISAASI_PHONE, readSupportRequest, SCREENSHOT_BYTES, SCREENSHOT_TYPES,
 } from "@shared/aireSupport.js";
-import { PRIVACY_PATH } from "@shared/salesPrivacy.js";
+import { AIRE_PRIVACY_PATH, AIRE_TERMS_PATH } from "@shared/aireLegal.js";
 import { ENQUIRY_EMAIL } from "@shared/salesSite.js";
 
 const EMPTY = { fullName: "", email: "", organisation: "", deviceType: "", appVersion: "", description: "", company_url: "" };
@@ -100,7 +100,7 @@ function SupportForm() {
       <Button type="submit" size="lg" disabled={sending} data-testid="button-send-support">
         {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Send request
       </Button>
-      <p className="text-xs text-slate-500">We’ll use these details to investigate and reply. See our <a className="underline" href={`${PRIVACY_PATH}#collect`}>privacy policy</a>.</p>
+      <p className="text-xs text-slate-500">We’ll use these details to investigate and reply. See our <a className="underline" href={AIRE_PRIVACY_PATH}>privacy policy</a>.</p>
     </form>
   );
 }
@@ -167,7 +167,10 @@ export default function AireSupport() {
 
         <section className="rounded-xl bg-slate-50 p-6 text-sm" aria-labelledby="legal-title">
           <h2 id="legal-title" className="text-xl font-bold">Privacy and contact</h2>
-          <p className="mt-3"><a className={link} href={PRIVACY_PATH} data-testid="link-aire-privacy">Privacy policy</a></p>
+          <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+            <a className={link} href={AIRE_PRIVACY_PATH} data-testid="link-aire-privacy">iConnect Aire Privacy Policy</a>
+            <a className={link} href={AIRE_TERMS_PATH} data-testid="link-aire-terms">Terms and Conditions</a>
+          </p>
           <address className="mt-4 space-y-1 not-italic text-slate-600">
             <p>{ISAASI_ADDRESS}</p>
             <p>Email: <a className={link} href={`mailto:${ENQUIRY_EMAIL}`}>{ENQUIRY_EMAIL}</a></p>

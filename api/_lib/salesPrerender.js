@@ -7,6 +7,7 @@ import {
   YM_INDEPENDENCE, YM_INTRO, YM_PATH, YM_SHORT_PATH, YM_STEPS, YM_TITLE,
 } from '../../shared/ymMigration.js';
 import { AIRE_FAQS, AIRE_MEMBERSHIP_HELP, AIRE_SUPPORT_DESCRIPTION, AIRE_SUPPORT_INTRO, AIRE_SUPPORT_PATH, AIRE_SUPPORT_TITLE, AIRE_TECHNICAL_HELP } from '../../shared/aireSupport.js';
+import { AIRE_PRIVACY, AIRE_TERMS } from '../../shared/aireLegal.js';
 import { AIRE, AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, PLATFORM_HEADING, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
 
 const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
@@ -70,6 +71,19 @@ export function aireSupportPageHtml() {
     block('h2', 'Membership and account support'), ...AIRE_MEMBERSHIP_HELP.map((line) => block('p', line)),
     block('h2', 'Technical support'), block('p', AIRE_TECHNICAL_HELP),
     block('h2', 'Frequently asked questions'), ...AIRE_FAQS.map((f) => block('h3', f.q) + block('p', f.a)),
+  ]);
+}
+
+export const aireLegalRequest = (req) => {
+  const path = requestPath(req)?.replace(/\/$/, '');
+  return [AIRE_PRIVACY, AIRE_TERMS].find((doc) => doc.path === path) || null;
+};
+
+export function aireLegalPageHtml(doc) {
+  return page({ title: `${doc.title} | isaasi`, description: doc.description, url: `${SALES_ORIGIN}${doc.path}` }, [
+    block('h1', doc.title),
+    ...doc.sections.flatMap(([title, blocks]) => [block('h2', title),
+      ...blocks.map((b) => (Array.isArray(b) ? `<ul>${b.map((item) => block('li', item)).join('')}</ul>` : block('p', b)))]),
   ]);
 }
 

@@ -24,7 +24,7 @@
 
 - **Case studies:** `/iconnect/case-studies[/slug]`, managed in `/platform/admin` (`api/_lib/caseStudies.js`, `shared/caseStudies.js`); demo CTA is `/iconnect/book-demo` (stored with Signature enquiries, `CS-`). Migration `202801240001_case_studies.sql` (SHA-256 `1d2cc9124be03b2815f8a19057c23fa3391f3ad7faa28e2996dd2d7de7d3f0d5`) was owner-approved, rehearsed (rolled back) and installed on shared DEST (`lvmzliemqnieeoruhkik`) on 2026-12-28 as managed `20261228191125` (`case_studies`), publishing the GFI story. **Do not replay.**
 
-- **iConnect Aire support page:** `/aire/support` on isaasi.co.uk and iconn.app is the App Store / Google Play support address (`shared/aireSupport.js`); keep it public and free of workspace lookups. Requests are only emailed to `hello@isaasi.co.uk` (nothing stored). There is no Terms page or Aire-specific privacy policy yet.
+- **iConnect Aire support page:** `/aire/support` on isaasi.co.uk and iconn.app is the App Store / Google Play support address (`shared/aireSupport.js`); keep it public and free of workspace lookups. Requests are only emailed to `hello@isaasi.co.uk` (nothing stored). Its privacy policy and terms are `/aire/privacy` and `/aire/terms` (`shared/aireLegal.js`), drafted for owner review from server behaviour; update them when the app collects anything new.
 
 - **isaasi.co.uk analytics:** its GA4 ID is the platform setting `sales_analytics` (Platform Admin → Platform Defaults; `api/_lib/salesConsent.js`), loaded only after cookie consent. No workspace may resolve on that host (`api/_lib/tenantResolver.js`), so no workspace's GA4 can appear there.
 

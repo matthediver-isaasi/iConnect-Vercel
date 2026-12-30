@@ -14,7 +14,7 @@ import {
 } from '../../../shared/eventTiming.js';
 import { resolvePageTenant } from '../../_lib/pageTenantResolver.js';
 import { loadPublishedStudies } from '../../_lib/caseStudies.js';
-import { aireSupportPageHtml, isAireSupportRequest, caseStudyPageHtml, caseStudyRequest, isMigrationPageRequest, isSalesPageRequest, migrationPageHtml, salesPageHtml } from '../../_lib/salesPrerender.js';
+import { aireLegalPageHtml, aireLegalRequest, aireSupportPageHtml, isAireSupportRequest, caseStudyPageHtml, caseStudyRequest, isMigrationPageRequest, isSalesPageRequest, migrationPageHtml, salesPageHtml } from '../../_lib/salesPrerender.js';
 import { loadPublicPartnership } from '../../_lib/launchPartnership.js';
 import { loadPublicBespoke } from '../../_lib/bespoke.js';
 import { getArticleUrlConfig } from '../../_lib/articleUrlPaths.js';
@@ -1452,6 +1452,10 @@ return async function handler(req, res) {
     if (!tenant && isAireSupportRequest(req)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).send(aireSupportPageHtml());
+    }
+    if (!tenant && aireLegalRequest(req)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(aireLegalPageHtml(aireLegalRequest(req)));
     }
     if (!tenant && isMigrationPageRequest(req)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
