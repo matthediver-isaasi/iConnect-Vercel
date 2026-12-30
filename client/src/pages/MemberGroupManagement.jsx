@@ -24,6 +24,7 @@ import {
 import { evaluateTermLimit } from "@/lib/memberGroupTermSnapshot";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Users, Plus, Pencil, Trash2, UserPlus, X, Copy, ListPlus, CheckSquare, Calendar, Loader2, Crown, Tag, Mail, Send, RotateCw, CheckCircle2, XCircle, Clock, AlertTriangle, ChevronDown, Award, Zap, RefreshCw, Eye } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -90,6 +91,18 @@ function isDuplicateGroupNameError(error) {
 }
 
 import { isMemberGroupAccessClosed } from "../../../shared/memberGroupAccess.js";
+
+// A tooltip that appears almost at once, for the group card controls.
+function Hint({ label, children }) {
+  return (
+    <TooltipProvider delayDuration={100}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 function toDatetimeLocalInput(isoValue) {
   if (!isoValue) return '';
@@ -1935,37 +1948,43 @@ export default function MemberGroupManagementPage() {
         )}
       </div>
       <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => openAssignmentEdit(assignment)}
-          className="h-7 px-2"
-          data-testid={`button-edit-assignment-${assignment.id}`}
-        >
-          <Pencil className="mr-1 h-3 w-3" />
-          Edit
-        </Button>
-        <div className="flex items-center gap-1" title="Group Admin">
-          <span className="text-slate-500">Admin</span>
-          <Switch
-            aria-label={compact ? `Group admin for ${getAssigneeName(assignment)} (${assignment.group_role || 'Member'})` : undefined}
-            data-testid={`switch-group-admin-${assignment.id}`}
-            checked={assignment.is_group_admin === true}
-            disabled={updateAssignmentAdminMutation.isPending}
-            onCheckedChange={(checked) =>
-              updateAssignmentAdminMutation.mutate({ id: assignment.id, is_group_admin: checked })
-            }
-          />
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => removeAssignmentMutation.mutate(assignment.id)}
-          aria-label={compact ? `Remove ${getAssigneeName(assignment)} (${assignment.group_role || 'Member'})` : undefined}
-          className="h-6 w-6 p-0 text-red-600 hover:text-red-700"
-        >
-          <X className="w-3 h-3" />
-        </Button>
+        <Hint label="Edit assignment">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openAssignmentEdit(assignment)}
+            className="h-7 px-2"
+            data-testid={`button-edit-assignment-${assignment.id}`}
+          >
+            <Pencil className="mr-1 h-3 w-3" />
+            Edit
+          </Button>
+        </Hint>
+        <Hint label="Group admin">
+          <div className="flex items-center gap-1">
+            <span className="text-slate-500">Admin</span>
+            <Switch
+              aria-label={compact ? `Group admin for ${getAssigneeName(assignment)} (${assignment.group_role || 'Member'})` : undefined}
+              data-testid={`switch-group-admin-${assignment.id}`}
+              checked={assignment.is_group_admin === true}
+              disabled={updateAssignmentAdminMutation.isPending}
+              onCheckedChange={(checked) =>
+                updateAssignmentAdminMutation.mutate({ id: assignment.id, is_group_admin: checked })
+              }
+            />
+          </div>
+        </Hint>
+        <Hint label="Remove from group">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => removeAssignmentMutation.mutate(assignment.id)}
+            aria-label={compact ? `Remove ${getAssigneeName(assignment)} (${assignment.group_role || 'Member'})` : 'Remove from group'}
+            className="h-6 w-6 p-0 text-red-600 hover:text-red-700"
+          >
+            <X className="w-3 h-3" />
+          </Button>
+        </Hint>
       </div>
     </div>
   );
@@ -2085,20 +2104,22 @@ export default function MemberGroupManagementPage() {
                     </span>
                   )}
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 bg-white"
-                  disabled={automaticSyncRunning}
-                  onClick={() => syncAutomaticGroupFromCard(group)}
-                  data-testid={`button-sync-automatic-members-${group.id}`}
-                >
-                  {automaticSyncRunning
-                    ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                    : <RefreshCw className="mr-1 h-3.5 w-3.5" />}
-                  {automaticSyncRunning ? 'Syncing…' : automaticSyncError ? 'Retry sync' : 'Sync members'}
-                </Button>
+                <Hint label="Update members from the automatic assignment rules">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 bg-white"
+                    disabled={automaticSyncRunning}
+                    onClick={() => syncAutomaticGroupFromCard(group)}
+                    data-testid={`button-sync-automatic-members-${group.id}`}
+                  >
+                    {automaticSyncRunning
+                      ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                      : <RefreshCw className="mr-1 h-3.5 w-3.5" />}
+                    {automaticSyncRunning ? 'Syncing…' : automaticSyncError ? 'Retry sync' : 'Sync members'}
+                  </Button>
+                </Hint>
               </div>
               {automaticSyncError && (
                 <p className="mt-2 text-red-600" data-testid={`automatic-sync-error-${group.id}`}>
@@ -2113,55 +2134,67 @@ export default function MemberGroupManagementPage() {
             </div>
           )}
 
-          <div className="flex gap-2 pt-2 border-t border-slate-200">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSelectedGroup(group);
-                setShowAssignDialog(true);
-              }}
-              className="flex-1"
-            >
-              <UserPlus className="w-3 h-3 mr-1" />
-              Assign
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openInviteDialog(group)}
-              className="flex-1"
-              data-testid={`button-invite-${group.id}`}
-            >
-              <Mail className="w-3 h-3 mr-1" />
-              Invite
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleDuplicateGroup(group)}
-              title="Duplicate"
-            >
-              <Copy className="w-3 h-3" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleEditGroup(group)}
-            >
-              <Pencil className="w-3 h-3" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setGroupToDelete(group);
-                setShowDeleteDialog(true);
-              }}
-              className="text-red-600 hover:text-red-700"
-            >
-              <Trash2 className="w-3 h-3" />
-            </Button>
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
+            <Hint label="Assign a member">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSelectedGroup(group);
+                  setShowAssignDialog(true);
+                }}
+                className="flex-1"
+                aria-label="Assign"
+              >
+                <UserPlus className="w-3 h-3" />
+              </Button>
+            </Hint>
+            <Hint label="Invite by email">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openInviteDialog(group)}
+                className="flex-1"
+                aria-label="Invite"
+                data-testid={`button-invite-${group.id}`}
+              >
+                <Mail className="w-3 h-3" />
+              </Button>
+            </Hint>
+            <Hint label="Duplicate group">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDuplicateGroup(group)}
+                aria-label="Duplicate group"
+              >
+                <Copy className="w-3 h-3" />
+              </Button>
+            </Hint>
+            <Hint label="Edit group">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleEditGroup(group)}
+                aria-label="Edit group"
+              >
+                <Pencil className="w-3 h-3" />
+              </Button>
+            </Hint>
+            <Hint label="Delete group">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setGroupToDelete(group);
+                  setShowDeleteDialog(true);
+                }}
+                className="text-red-600 hover:text-red-700"
+                aria-label="Delete group"
+              >
+                <Trash2 className="w-3 h-3" />
+              </Button>
+            </Hint>
           </div>
 
           <div className="flex items-center gap-2 pt-2">
@@ -2188,15 +2221,17 @@ export default function MemberGroupManagementPage() {
             {previewAssignments.map((assignment) => renderAssignmentRow(assignment))}
           </div>
           {groupAssignments.length > 5 && (
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() => setMembersModalGroupId(group.id)}
-              className="px-0 mt-1 h-auto"
-              data-testid={`button-view-all-members-${group.id}`}
-            >
-              View all ({groupPersonCount})
-            </Button>
+            <Hint label="Show every member of this group">
+              <Button
+                variant="link"
+                size="sm"
+                onClick={() => setMembersModalGroupId(group.id)}
+                className="px-0 mt-1 h-auto"
+                data-testid={`button-view-all-members-${group.id}`}
+              >
+                View all ({groupPersonCount})
+              </Button>
+            </Hint>
           )}
           </div>
           )}
