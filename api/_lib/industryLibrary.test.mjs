@@ -96,7 +96,23 @@ test('owner authoring works end to end for every content type', async () => {
   await save('news', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3, author: member.library_key });
   await save('article', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3 });
   await save('resource', { description: 'd', resourceType: 'document', document: document.id, image: image.id });
-  await save('event', { summary: 's', eventKind: 'webinar', format: 'online', startsInDays: 30, startTime: '10:00', durationMinutes: 60 });
+  const speaker = await save('speaker', { biography: 'b', photo: image.id });
+  const event = await save('event', { summary: 's', eventKind: 'webinar', format: 'online', startsInDays: 30, startTime: '10:00', durationMinutes: 60, speakers: [speaker.library_key] });
+  const sponsor = await save('sponsor', { kind: 'exhibitor', description: 'd', organisation: org.library_key });
+  const conference = await save('conference', { summary: 's', format: 'online', startsInDays: 40, startTime: '09:00', days: 2, sponsors: [sponsor.library_key] });
+  await save('conference_session', { conference: conference.library_key, track: 'Main', description: 'd', day: 1, startTime: '10:00', durationMinutes: 45, speakers: [speaker.library_key] });
+  await save('registration', { member: member.library_key, event: conference.library_key, attendance: 'attended' });
+  await save('registration', { member: member.library_key, event: event.library_key, attendance: 'attended' }, 'r2').then((second) => db.rows('industry_content_item').splice(db.rows('industry_content_item').indexOf(second), 1));
+  const course = await save('course', { description: 'd', publication: 'published' });
+  const module = await save('course_module', { course: course.library_key, order: 1 });
+  const lesson = await save('lesson', { course: course.library_key, module: module.library_key, body: '<p>b</p>', order: 1 });
+  const assessment = await save('assessment', { course: course.library_key, lesson: lesson.library_key, passingScore: 50 });
+  await save('assessment_question', { assessment: assessment.library_key, question: 'q', optionA: 'a', optionB: 'b', correct: 'B' });
+  await save('course_record', { member: member.library_key, course: course.library_key, progress: 'completed', daysAgo: 10 });
+  const group = await save('member_group', { description: 'd' });
+  await save('group_role', { group: group.library_key, member: member.library_key, role: 'Chair', leadership: 'yes' });
+  const discussion = await save('discussion', { group: group.library_key, author: member.library_key, body: 'b', postedDaysAgo: 3 });
+  await save('discussion_reply', { discussion: discussion.library_key, author: member.library_key, body: 'b', daysAfter: 1 });
 
   assert.equal((await post({ action: 'save_item', industryId, item: { type: 'organisation', title: 'x', content: { logo: document.id } } })).status, 400, 'a document is not a logo');
   assert.deepEqual((await get({ industry: industryId, view: 'preflight' })).body.issues, []);

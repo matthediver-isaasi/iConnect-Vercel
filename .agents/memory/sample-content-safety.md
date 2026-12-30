@@ -17,3 +17,6 @@ description: Rules for seeded sample records — outbound blocking, "Keep this",
 - Copied records take ids derived from workspace plus source, never random ones, so a retried batch cannot duplicate.
 - A seeded table without an `is_sample` column must be in the register, have a removal rule, and be excluded from "have they done this yet" counts.
 - Seeded profile values belong to their owner; a changed or genuine value keeps the field and structure it points at.
+- Database triggers queue CPD awards for every booking and check-in, and award audit rows can never be deleted: clear the queued work when seeding, and never seed the CPD ledger.
+- One thing made of many rows (conference, course, group) is removed or kept as a whole; an added or edited child keeps it.
+- Gate only the content that needs a new database function; gating the whole library would switch off content that already works on installations that lag.

@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { readJson } from "@/hooks/useGettingStarted";
 
-const TYPES = { event: "Event", blog_post: "Article", resource: "Resource", member: "Member", organization: "Organisation", file: "File" };
+const TYPES = { event: "Event", blog_post: "Article", resource: "Resource", member: "Member", organization: "Organisation", file: "File", speaker: "Speaker", event_sponsor: "Sponsor", complex_event: "Conference", lms_course: "Course", member_group: "Member group" };
 const ENDPOINT = "/api/admin/sample-content";
 
 export default function RemoveSampleContent({ present }) {

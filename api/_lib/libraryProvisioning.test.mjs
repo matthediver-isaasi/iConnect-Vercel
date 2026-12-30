@@ -62,6 +62,12 @@ function fakeDb({ missing = [] } = {}) {
           added.push({ ...(keys.includes('id') ? { id: randomUUID() } : {}), ...structuredClone(value) });
         }
         rows(name).push(...added);
+        // As the database triggers do, queue CPD awards for bookings and check-ins.
+        if (['booking', 'complex_event_booking', 'complex_event_session_checkin'].includes(name)) {
+          for (const row of added) {
+            rows('event_cpd_points_outbox').push({ id: randomUUID(), booking_id: row.booking_id || row.id });
+          }
+        }
         return { data: one ? added[0] : added, error: null };
       }
       let hit = rows(name).filter((r) => filters.every((f) => f(r)));
@@ -78,6 +84,7 @@ function fakeDb({ missing = [] } = {}) {
   return {
     tables, files, failures, from, rows,
     rpc: async (name, args) => {
+      if (missing.includes(name)) return { data: null, error: { code: 'PGRST202', message: 'no function' } };
       if (name === 'increment_tenant_storage_bytes') {
         const tenant = rows('tenant').find((t) => t.id === args.p_tenant_id);
         tenant.storage_used_bytes = (tenant.storage_used_bytes || 0) + args.p_delta;
@@ -112,9 +119,10 @@ const { loadGuide } = await import('./gettingStarted.js');
 const { blankContent, readItem } = await import('../../shared/industryContent.js');
 
 const NOW = new Date('2027-03-10T12:00:00Z');
+const GROWTH = ['membership', 'website-builder', 'news-resources-blogs', 'standard-events', 'speakers-sponsors', 'member-groups'];
 const PLANS = [
-  { code: 'growth', name: 'Growth', features: ['membership', 'website-builder', 'news-resources-blogs', 'standard-events'], is_full_access: false },
-  { code: 'enterprise', name: 'Pro', features: ['membership', 'website-builder', 'news-resources-blogs', 'standard-events'], is_full_access: false },
+  { code: 'growth', name: 'Growth', features: GROWTH, is_full_access: false },
+  { code: 'enterprise', name: 'Pro', features: [...GROWTH, 'enhanced-events', 'learning-cpd'], is_full_access: false },
 ];
 const INDUSTRY = randomUUID();
 const IMAGE = randomUUID();
@@ -145,8 +153,56 @@ const LIBRARY = () => [
   item('lib-res-2', 'resource', 'Lost document', { description: 'Its file is gone.', resourceType: 'document', document: GONE }),
   item('lib-res-pro', 'resource', 'Pro toolkit', { description: 'For Pro.', resourceType: 'external_link', url: 'https://example.org/toolkit' }, { minLevel: 'pro' }),
   item('lib-event-past', 'event', 'Winter seminar', { summary: 'Held already.', startsInDays: -20, startTime: '10:00', durationMinutes: 90 }),
-  item('lib-event-next', 'event', 'Summer conference', { summary: 'Coming up.', startsInDays: 110, startTime: '09:30', durationMinutes: 420, format: 'in_person', location: 'York', price: 80 }),
+  item('lib-event-next', 'event', 'Summer conference', { summary: 'Coming up.', startsInDays: 110, startTime: '09:30', durationMinutes: 420, format: 'in_person', location: 'York', price: 80, speakers: ['lib-speaker-1'] }),
+  ...MODULES(),
 ];
+
+const MODULES = () => [
+  item('lib-speaker-1', 'speaker', 'Dr Sam Okafor', { biography: 'Speaks for {{organisation_name}}.', photo: IMAGE }),
+  item('lib-sponsor-1', 'sponsor', 'Harbour Bank', { kind: 'sponsor', level: 'Gold', description: 'A sponsor.' }),
+  item('lib-sponsor-2', 'sponsor', 'Kit Supplies', { kind: 'exhibitor', description: 'A stand.', organisation: 'lib-org-1' }),
+  item('lib-conf-past', 'conference', 'Spring congress', { summary: 'Held already.', startsInDays: -30, startTime: '09:00', days: 2, price: 100, sponsors: ['lib-sponsor-1', 'lib-sponsor-2'] }),
+  item('lib-conf-next', 'conference', 'Autumn congress', { summary: 'Coming up.', startsInDays: 200, startTime: '09:00' }),
+  item('lib-session-1', 'conference_session', 'Opening', { conference: 'lib-conf-past', track: 'Practice', description: 'd', startTime: '09:30', speakers: ['lib-speaker-1'], cpdPoints: 2 }),
+  item('lib-session-2', 'conference_session', 'Policy', { conference: 'lib-conf-past', track: 'Policy', description: 'd', startTime: '09:30' }),
+  item('lib-session-3', 'conference_session', 'Closing', { conference: 'lib-conf-past', track: 'Practice', description: 'd', day: 2 }),
+  item('lib-session-4', 'conference_session', 'Welcome', { conference: 'lib-conf-next', track: 'Practice', description: 'd' }),
+  item('lib-reg-1', 'registration', 'Tom at congress', { member: 'lib-member-2', event: 'lib-conf-past' }),
+  item('lib-course-1', 'course', 'Foundations', { description: 'Start here.', cpdPoints: 5, tutor: 'lib-member-1', image: IMAGE }),
+  item('lib-course-2', 'course', 'Advanced practice', { description: 'Then this.', prerequisites: ['lib-course-1'] }),
+  item('lib-course-empty', 'course', 'Coming soon', { description: 'No lessons yet.' }),
+  item('lib-module-1', 'course_module', 'Basics', { course: 'lib-course-1' }),
+  item('lib-lesson-1', 'lesson', 'Welcome', { course: 'lib-course-1', module: 'lib-module-1', body: '<p>For {{members}}.</p>' }),
+  item('lib-lesson-2', 'lesson', 'Going further', { course: 'lib-course-2', body: '<p>More.</p>' }),
+  item('lib-quiz-1', 'assessment', 'Check your learning', { course: 'lib-course-1' }),
+  item('lib-quiz-empty', 'assessment', 'No questions', { course: 'lib-course-1' }),
+  item('lib-question-1', 'assessment_question', 'Question one', { assessment: 'lib-quiz-1', question: 'Which?', optionA: 'This', optionB: 'That', correct: 'B' }),
+  item('lib-record-1', 'course_record', 'Priya done', { member: 'lib-member-1', course: 'lib-course-1', progress: 'completed' }),
+  item('lib-record-2', 'course_record', 'Tom studying', { member: 'lib-member-2', course: 'lib-course-2', progress: 'in_progress' }),
+  item('lib-group-1', 'member_group', 'Early careers', { description: 'For new {{members}}.' }),
+  item('lib-role-1', 'group_role', 'Priya chairs', { group: 'lib-group-1', member: 'lib-member-1', role: 'Chair', leadership: 'yes' }),
+  item('lib-role-2', 'group_role', 'Tom joins', { group: 'lib-group-1', member: 'lib-member-2' }),
+  item('lib-talk-1', 'discussion', 'Introductions', { group: 'lib-group-1', author: 'lib-member-1', body: 'Say hello.' }),
+  item('lib-reply-1', 'discussion_reply', 'Hello', { discussion: 'lib-talk-1', author: 'lib-member-3', body: 'Hello all.' }),
+];
+
+const EVENT_TABLES = ['speaker', 'event_sponsor'];
+const PRO_TABLES = ['complex_event', 'complex_event_track', 'complex_event_ticket_class', 'complex_event_session',
+  'complex_event_session_track', 'event_sponsor_category', 'event_sponsor_assignment', 'complex_event_booking',
+  'complex_event_session_checkin', 'lms_course', 'lms_course_module', 'lms_lesson', 'lms_assessment', 'lms_assessment_question',
+  'lms_lesson_block', 'lms_course_prerequisite', 'lms_enrolment', 'lms_lesson_progress', 'lms_course_completion'];
+const COMMUNITY_TABLES = ['member_group', 'member_group_assignment', 'forum_category', 'forum_thread', 'forum_post'];
+const MODULE_TABLES = [...EVENT_TABLES, ...PRO_TABLES, ...COMMUNITY_TABLES, 'forum_reaction'];
+const sizes = (tables) => Object.fromEntries(tables.map((table) => [table, db.rows(table).length]));
+const none = (tables) => Object.fromEntries(tables.map((table) => [table, 0]));
+
+async function provisioned(options = { plan: 'enterprise' }) {
+  const tenantId = world(options);
+  await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });
+  assert.equal((await finish(tenantId)).status, 'complete');
+  return tenantId;
+}
+const named = (table, title) => db.rows(table).find((row) => (row.title || row.name || row.full_name) === title);
 
 function world({ plan = 'growth', industryActive = true, items = LIBRARY(), missing = [] } = {}) {
   db = fakeDb({ missing });
@@ -229,7 +285,48 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
     assert.equal(about.status, 'draft');
     assert.match(JSON.stringify(about.canvas_design), /Acme &amp; Sons Society serves the Learned society sector. Visit https:\/\/acme\./);
 
-    const data = JSON.stringify(TENANT_TABLES.map((table) => db.rows(table)));
+    const data = JSON.stringify([...TENANT_TABLES, ...MODULE_TABLES].map((table) => db.rows(table)));
+    assert.deepEqual(sizes(EVENT_TABLES), { speaker: 1, event_sponsor: 2 });
+    assert.deepEqual(sizes(COMMUNITY_TABLES), { member_group: 1, member_group_assignment: 3, forum_category: 1, forum_thread: 1, forum_post: 2 });
+    assert.deepEqual(next.speaker_ids, [db.rows('speaker')[0].id]);
+    assert.equal(db.rows('speaker')[0].member_id, undefined);
+    const [group] = db.rows('member_group');
+    assert.deepEqual(group.leadership_roles, ['Chair']);
+    assert.equal(db.rows('forum_category')[0].group_id, group.id);
+    assert.equal(db.rows('forum_thread')[0].category_id, db.rows('forum_category')[0].id);
+    assert.equal(db.rows('forum_thread')[0].post_count, 2);
+    // Queued CPD awards are cleared, and the permanent ledger is never written.
+    assert.deepEqual(db.rows('event_cpd_points_outbox'), []);
+    assert.deepEqual(db.rows('member_cpd_points_ledger'), []);
+    if (plan === 'growth') {
+      assert.deepEqual(sizes(PRO_TABLES), none(PRO_TABLES));
+      assert.match(skipped['Spring congress'], /not in the Growth package/);
+      assert.match(skipped.Foundations, /not in the Growth package/);
+    } else {
+      assert.deepEqual(sizes(PRO_TABLES), {
+        complex_event: 2, complex_event_track: 3, complex_event_ticket_class: 2, complex_event_session: 4,
+        complex_event_session_track: 4, event_sponsor_category: 2, event_sponsor_assignment: 2,
+        complex_event_booking: 3, complex_event_session_checkin: db.rows('complex_event_session_checkin').length,
+        lms_course: 3, lms_course_module: 1, lms_lesson: 2, lms_assessment: 1, lms_assessment_question: 1,
+        lms_lesson_block: 3, lms_course_prerequisite: 1, lms_enrolment: 2, lms_lesson_progress: 1, lms_course_completion: 1,
+      });
+      assert.ok(db.rows('complex_event_session_checkin').length >= 2);
+      assert.ok(db.rows('complex_event_session').every((s) => s.auto_create_zoom === false && s.zoom_registration_required === false && !s.zoom_meeting_id));
+      const past = named('complex_event', 'Spring congress');
+      assert.equal(db.rows('complex_event_booking').filter((b) => b.event_id === past.id).length, 1);
+      assert.ok(db.rows('complex_event_session').filter((s) => s.complex_event_id === past.id)
+        .every((s) => s.start_time >= past.start_date && s.end_time <= past.end_date));
+      // Publication rules.
+      assert.equal(named('lms_course', 'Foundations').status, 'published');
+      assert.equal(named('lms_course', 'Coming soon').status, 'draft');
+      assert.match(skipped['Coming soon'], /no lessons/);
+      assert.match(skipped['No questions'], /no questions/);
+      assert.equal(db.rows('lms_assessment_question')[0].correct_answer, 'opt_b');
+      assert.equal(db.rows('lms_course_prerequisite')[0].prerequisite_course_id, named('lms_course', 'Foundations').id);
+      const [done] = db.rows('lms_course_completion');
+      assert.equal(done.cpd_points_awarded, 5);
+      assert.deepEqual([done.cpd_award_status, done.certificate_status, done.completion_email_status], ['not_applicable', 'not_applicable', 'not_applicable']);
+    }
     for (const trace of ['lib-', '{{', 'Fictional Institute', INDUSTRY, IMAGE, DOCUMENT, 'library/', ...db.rows('industry_content_item').map((i) => i.id)]) {
       assert.ok(!data.includes(trace), `tenant data contains ${trace}`);
     }
@@ -237,19 +334,23 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
     assert.deepEqual((await loadJob(db, tenantId)).operations, []);
 
     // Sample records never tick Getting started tasks.
-    db.rows('tenant')[0].onboarding_data = { priorities: ['membership', 'website', 'check-in'], getting_started: { enabled_at: 'x' } };
-    const guide = await loadGuide(db, tenantId, 'a');
-    assert.deepEqual(guide.tasks.filter((t) => ['priority_membership', 'priority_website'].includes(t.key)).map((t) => t.done), [false, false]);
+    for (const priorities of [['membership', 'website', 'check-in'], ['events', 'conferences', 'learning'], ['groups', 'speakers-sponsors']]) {
+      db.rows('tenant')[0].onboarding_data = { priorities, getting_started: { enabled_at: 'x' } };
+      const guide = await loadGuide(db, tenantId, 'a');
+      assert.deepEqual(guide.tasks.filter((t) => priorities.includes(t.key.slice('priority_'.length)) && t.done).map((t) => t.key), []);
+    }
 
     // Running again changes nothing.
     const before = counts();
     await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });
     await finish(tenantId);
     assert.deepEqual(counts(), before);
+    assert.deepEqual(db.rows('event_cpd_points_outbox'), []);
 
     assert.ok((await listSampleContent(tenantId, { db })).items.length > 10);
     const removed = await removeSampleContent(tenantId, { db });
     assert.deepEqual(removed.kept, []);
+    assert.deepEqual(sizes(MODULE_TABLES), none(MODULE_TABLES));
     assert.deepEqual(db.rows('member').map((m) => m.id), ['real-member']);
     assert.deepEqual(counts(), { ...Object.fromEntries(TENANT_TABLES.map((t) => [t, 0])), member: 1 });
     assert.deepEqual(db.rows('sample_register'), []);
@@ -272,6 +373,66 @@ test('genuine use keeps the sample records it depends on', async () => {
     'news_post', 'organization', 'preference_field', 'preference_field']);
   // The member who wrote the kept story stays, with the profile value setup gave them.
   assert.equal(db.rows('member_preference_value').length, 2);
+});
+
+test('genuine use of a conference, course or group keeps it whole, with what it needs', async () => {
+  const tenantId = await provisioned();
+  const before = sizes(MODULE_TABLES);
+  const conference = named('complex_event', 'Spring congress');
+  const course = named('lms_course', 'Advanced practice');
+  const [thread] = db.rows('forum_thread');
+  db.rows('complex_event_booking').push({ id: 'real-booking', tenant_id: tenantId, event_id: conference.id });
+  db.rows('lms_enrolment').push({ id: 'real-enrolment', tenant_id: tenantId, course_id: course.id, member_id: 'real' });
+  db.rows('forum_post').push({ id: 'real-post', tenant_id: tenantId, thread_id: thread.id, created_by: 'real' });
+
+  const { kept } = await removeSampleContent(tenantId, { db });
+  const names = (type) => kept.filter((k) => k.type === type).map((k) => k.name).sort();
+  assert.deepEqual(names('complex_event'), ['Spring congress']);
+  assert.deepEqual(names('lms_course'), ['Advanced practice', 'Foundations']); // and what must be completed first
+  assert.deepEqual(names('member_group'), ['Early careers']);
+  assert.deepEqual(names('speaker'), ['Dr Sam Okafor']);
+  assert.deepEqual(names('event_sponsor'), ['Harbour Bank', 'Kit Supplies']);
+  assert.equal(names('member').length, 3); // tutor, students, group members and authors
+  assert.equal(db.rows('complex_event_session').length, 3);
+  assert.equal(db.rows('lms_lesson').length, before.lms_lesson);
+  assert.equal(db.rows('forum_post').length, before.forum_post + 1);
+  assert.equal(db.rows('member_group_assignment').length, before.member_group_assignment);
+  assert.equal(named('complex_event', 'Autumn congress'), undefined);
+  assert.equal(named('lms_course', 'Coming soon'), undefined);
+});
+
+test('an edited lesson, session or post keeps what it belongs to', async () => {
+  const tenantId = await provisioned();
+  named('lms_lesson', 'Welcome').title = 'Rewritten by us';
+  named('complex_event_session', 'Welcome').title = 'Moved by us';
+  db.rows('forum_post')[0].content = 'Edited by us';
+  const { kept } = await removeSampleContent(tenantId, { db });
+  const reasons = Object.fromEntries(kept.map((k) => [k.name, k.reason]));
+  assert.equal(reasons.Foundations, 'edited since it was created');
+  assert.equal(reasons['Autumn congress'], 'edited since it was created');
+  assert.equal(reasons['Early careers'], 'edited since it was created');
+  assert.equal(named('complex_event', 'Spring congress'), undefined);
+  assert.equal(named('lms_course', 'Advanced practice'), undefined);
+});
+
+test('a role’s group limit is respected, and group names never collide', async () => {
+  const tenantId = world();
+  db.rows('role')[0].max_member_groups = 0;
+  db.rows('member_group').push({ id: 'real-group', tenant_id: tenantId, name: 'Early careers' });
+  await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });
+  const job = await finish(tenantId);
+  assert.equal(db.rows('member_group_assignment').length, 0);
+  assert.ok(job.skipped.some((s) => /limits how many groups/.test(s.reason)));
+  assert.equal(db.rows('member_group')[1].name, 'Early careers (2)');
+});
+
+test('without the database update only conferences, groups and what needs them are left out', async () => {
+  const tenantId = await provisioned({ plan: 'enterprise', missing: ['sample_purge_group_history'] });
+  assert.deepEqual(sizes(['complex_event', 'complex_event_session', 'member_group', 'forum_post']),
+    none(['complex_event', 'complex_event_session', 'member_group', 'forum_post']));
+  assert.ok(db.rows('lms_course').length && db.rows('speaker').length && db.rows('member').length);
+  const { skipped } = await loadJob(db, tenantId);
+  assert.match(skipped.find((s) => s.title === 'Spring congress').reason, /database update/);
 });
 
 test('an interrupted or failed copy resumes without duplicates', async () => {

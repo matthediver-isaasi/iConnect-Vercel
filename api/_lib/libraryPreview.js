@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { allItems, check, findIndustry, refuse, uuid } from './industryLibrary.js';
 import { itemAssetIds, CONTENT_TYPES, contentType } from '../../shared/industryContent.js';
 import { DEFAULT_TIMEZONE, personalise, selectItems } from './libraryPlan.js';
-import { createProvisionJob, findLibrary, JOB_TABLE, loadJob, publicJob, retryProvisionJob, runProvisionJob } from './libraryProvisioner.js';
+import { createProvisionJob, findLibrary, JOB_TABLE, loadJob, publicJob, retryProvisionJob, runProvisionJob, unavailableTypes } from './libraryProvisioner.js';
 import { readRegister } from './sampleRegister.js';
 import { ABSENT } from './sampleGuard.js';
 import { checkExistingIdentity, checkSlugAvailability, getBaseDomain, getTenantPortalUrl, provisionTenant } from './provisionTenantService.js';
@@ -24,7 +24,7 @@ async function load(db, industryId, planCode) {
   for (let from = 0; from < ids.length; from += 100) {
     assetIds.push(...check(await db.from('industry_content_asset').select('id').in('id', ids.slice(from, from + 100))).map((a) => a.id));
   }
-  return { industry, plan, items, selection: selectItems(items, { plan, assetIds }) };
+  return { industry, plan, items, selection: selectItems(items, { plan, assetIds, unavailable: await unavailableTypes(db) }) };
 }
 
 /** Whether the database updates the copy needs are in place. */

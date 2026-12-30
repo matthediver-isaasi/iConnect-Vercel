@@ -18,6 +18,8 @@ export const CONTENT_MODULES = [
   { key: 'membership_crm', label: 'Membership and CRM' },
   { key: 'website_cms', label: 'Website and CMS' },
   { key: 'events', label: 'Events and conferences' },
+  { key: 'learning', label: 'Learning and CPD' },
+  { key: 'community', label: 'Community' },
 ];
 
 const text = (key, label, extra = {}) => ({ key, label, kind: 'text', max: 200, ...extra });
@@ -27,10 +29,16 @@ const whole = (key, label, min, max, extra = {}) => ({ key, label, kind: 'number
 const money = (key, label) => ({ key, label, kind: 'number', min: 0, max: 1000000 });
 const choice = (key, label, options, extra = {}) => ({ key, label, kind: 'select', options, ...extra });
 const ref = (key, label, refType, extra = {}) => ({ key, label, kind: 'ref', refType, ...extra });
-/** `refType: null` accepts an item of any type. */
+/** `refType`: one type, a list of types, or null for any type. */
 const refList = (key, label, refType, extra = {}) => ({ key, label, kind: 'refs', refType, max: 50, ...extra });
 const image = (key = 'image', label = 'Image') => ({ key, label, kind: 'asset', assetKind: 'image' });
 const related = () => refList('related', 'Related content', null);
+const summary = () => long('summary', 'Summary', { required: true, max: 500 });
+const description = () => long('description', 'Description', { required: true });
+const startTime = (initial = '10:00') => text('startTime', 'Start time (24-hour)', { required: true, initial, max: 5, pattern: /^([01]\d|2[0-3]):[0-5]\d$/, patternMessage: 'must look like 14:30' });
+const startsInDays = () => whole('startsInDays', 'Starts (days after setup; negative is in the past)', -365, 730, { required: true, initial: 30 });
+const eventFormat = () => choice('format', 'Format', [['online', 'Online'], ['in_person', 'In person']], { required: true, initial: 'online' });
+const location = () => text('location', 'Location', { requiredWhen: ['format', 'in_person'] });
 
 const article = () => [
   long('summary', 'Summary', { required: true, max: 500 }),
@@ -92,24 +100,139 @@ export const CONTENT_TYPES = [
     long('summary', 'Summary', { required: true, max: 500 }),
     rich('description', 'Description'),
     choice('eventKind', 'Kind of event', [['webinar', 'Webinar'], ['workshop', 'Training workshop'], ['networking', 'Networking event'], ['conference', 'Conference']], { required: true, initial: 'webinar' }),
-    choice('format', 'Format', [['online', 'Online'], ['in_person', 'In person']], { required: true, initial: 'online' }),
-    text('location', 'Location', { requiredWhen: ['format', 'in_person'] }),
-    whole('startsInDays', 'Starts (days after setup; negative is in the past)', -365, 730, { required: true, initial: 30 }),
-    text('startTime', 'Start time (24-hour)', { required: true, initial: '10:00', max: 5, pattern: /^([01]\d|2[0-3]):[0-5]\d$/, patternMessage: 'must look like 14:30' }),
+    eventFormat(),
+    location(),
+    startsInDays(),
+    startTime(),
     whole('durationMinutes', 'Length (minutes)', 1, 20160, { required: true, initial: 60 }),
     money('price', 'Ticket price (GBP)'),
+    refList('speakers', 'Speakers', 'speaker'),
     image(),
     related(),
+  ]),
+  type('speaker', 'Speaker', 'Speakers', 'events', 'speakers-sponsors', [
+    text('jobTitle', 'Job title'),
+    text('company', 'Organisation'),
+    long('biography', 'Biography', { required: true }),
+    image('photo', 'Photograph'),
+  ]),
+  type('sponsor', 'Sponsor or exhibitor', 'Sponsors and exhibitors', 'events', 'speakers-sponsors', [
+    choice('kind', 'Taking part as', [['sponsor', 'Sponsor'], ['exhibitor', 'Exhibitor']], { required: true, initial: 'sponsor' }),
+    text('level', 'Sponsorship level (for example Gold)', { max: 60 }),
+    description(),
+    image('logo', 'Logo'),
+    ref('organisation', 'Organisation', 'organisation'),
+  ]),
+  type('conference', 'Conference', 'Conferences', 'events', 'enhanced-events', [
+    summary(),
+    rich('description', 'Description'),
+    eventFormat(),
+    location(),
+    startsInDays(),
+    startTime('09:00'),
+    whole('days', 'Length (days)', 1, 5, { required: true, initial: 1 }),
+    money('price', 'Delegate ticket price (GBP)'),
+    refList('sponsors', 'Sponsors and exhibitors', 'sponsor'),
+    image(),
+    related(),
+  ]),
+  type('conference_session', 'Conference session', 'Conference sessions', 'events', 'enhanced-events', [
+    ref('conference', 'Conference', 'conference', { required: true }),
+    text('track', 'Track (sessions with the same track name form one strand)', { required: true, initial: 'Main programme', max: 80 }),
+    description(),
+    whole('day', 'Conference day', 1, 5, { required: true, initial: 1 }),
+    startTime(),
+    whole('durationMinutes', 'Length (minutes)', 5, 600, { required: true, initial: 45 }),
+    text('room', 'Room'),
+    refList('speakers', 'Speakers', 'speaker'),
+    whole('cpdPoints', 'CPD points', 0, 100),
+  ]),
+  type('registration', 'Registration and attendance', 'Registrations and attendance', 'events', 'standard-events', [
+    ref('member', 'Member', 'member', { required: true }),
+    ref('event', 'Event or conference', ['event', 'conference'], { required: true }),
+    choice('attendance', 'Attendance (events already held)', [['attended', 'Attended'], ['missed', 'Did not attend']], { required: true, initial: 'attended' }),
+  ]),
+  type('course', 'Course', 'Courses', 'learning', 'learning-cpd', [
+    description(),
+    long('objectives', 'Learning objectives (one per line)'),
+    text('category', 'Category', { max: 80 }),
+    whole('durationMinutes', 'Length (minutes)', 0, 100000),
+    whole('cpdPoints', 'CPD points', 0, 1000),
+    choice('publication', 'Publication', [['published', 'Published'], ['draft', 'Draft']], { required: true, initial: 'published' }),
+    ref('tutor', 'Tutor', 'member'),
+    refList('prerequisites', 'Courses to complete first (learning pathway)', 'course', { max: 10 }),
+    image(),
+  ]),
+  type('course_module', 'Course module', 'Course modules', 'learning', 'learning-cpd', [
+    ref('course', 'Course', 'course', { required: true }),
+    long('description', 'Description'),
+    whole('order', 'Position in the course', 1, 200, { required: true, initial: 1 }),
+  ]),
+  type('lesson', 'Lesson', 'Lessons', 'learning', 'learning-cpd', [
+    ref('course', 'Course', 'course', { required: true }),
+    ref('module', 'Module', 'course_module'),
+    long('summary', 'Summary', { max: 500 }),
+    rich('body', 'Lesson content', { required: true }),
+    whole('durationMinutes', 'Length (minutes)', 0, 1000),
+    whole('order', 'Position in the course', 1, 500, { required: true, initial: 1 }),
+  ]),
+  type('assessment', 'Assessment', 'Assessments', 'learning', 'learning-cpd', [
+    ref('course', 'Course', 'course', { required: true }),
+    ref('lesson', 'Lesson (otherwise the last lesson)', 'lesson'),
+    long('description', 'Instructions'),
+    whole('passingScore', 'Pass mark (%)', 0, 100, { required: true, initial: 70 }),
+  ]),
+  type('assessment_question', 'Assessment question', 'Assessment questions', 'learning', 'learning-cpd', [
+    ref('assessment', 'Assessment', 'assessment', { required: true }),
+    long('question', 'Question', { required: true, max: 1000 }),
+    text('optionA', 'Answer A', { required: true, max: 500 }),
+    text('optionB', 'Answer B', { required: true, max: 500 }),
+    text('optionC', 'Answer C', { max: 500 }),
+    text('optionD', 'Answer D', { max: 500 }),
+    choice('correct', 'Correct answer', [['A', 'Answer A'], ['B', 'Answer B'], ['C', 'Answer C'], ['D', 'Answer D']], { required: true, initial: 'A' }),
+    long('explanation', 'Explanation'),
+  ]),
+  type('course_record', 'Course record (CPD)', 'Course records (CPD)', 'learning', 'learning-cpd', [
+    ref('member', 'Member', 'member', { required: true }),
+    ref('course', 'Course', 'course', { required: true }),
+    choice('progress', 'Progress', [['completed', 'Completed (records the course’s CPD points)'], ['in_progress', 'In progress']], { required: true, initial: 'completed' }),
+    whole('daysAgo', 'Enrolled or completed (days before setup)', 0, 730, { required: true, initial: 30 }),
+  ]),
+  type('member_group', 'Member group', 'Member groups', 'community', 'member-groups', [
+    description(),
+    rich('about', 'About the group'),
+    image(),
+  ]),
+  type('group_role', 'Group member', 'Group members and leaders', 'community', 'member-groups', [
+    ref('group', 'Group', 'member_group', { required: true }),
+    ref('member', 'Member', 'member', { required: true }),
+    text('role', 'Role in the group', { required: true, initial: 'Member', max: 80 }),
+    choice('leadership', 'Leadership role', [['no', 'No'], ['yes', 'Yes']], { required: true, initial: 'no' }),
+  ]),
+  type('discussion', 'Forum discussion', 'Forum discussions', 'community', 'member-groups', [
+    ref('group', 'Group', 'member_group', { required: true }),
+    ref('author', 'Started by', 'member', { required: true }),
+    long('body', 'Opening message', { required: true, max: 5000 }),
+    whole('postedDaysAgo', 'Posted (days before setup)', 0, 365, { required: true, initial: 14 }),
+  ]),
+  type('discussion_reply', 'Forum reply', 'Forum replies', 'community', 'member-groups', [
+    ref('discussion', 'Discussion', 'discussion', { required: true }),
+    ref('author', 'Written by', 'member', { required: true }),
+    long('body', 'Reply', { required: true, max: 5000 }),
+    whole('daysAfter', 'Days after the discussion started', 0, 365, { required: true, initial: 1 }),
   ]),
 ];
 
 const byKey = new Map(CONTENT_TYPES.map((t) => [t.key, t]));
 export const contentType = (key) => byKey.get(key) || null;
 
+/** Whether a link field may point at an item of `type`. */
+export const acceptsType = (field, type) => !field.refType || [field.refType].flat().includes(type);
+
 /** The content types an item of this type may refer to. */
 export const typeDependencies = (key) => [...new Set((contentType(key)?.fields || [])
   .filter((f) => (f.kind === 'ref' || f.kind === 'refs') && f.refType)
-  .map((f) => f.refType))];
+  .flatMap((f) => f.refType))];
 
 export const LIBRARY_KEY = /^[a-z0-9_-]{3,80}$/;
 export const ITEM_STATUSES = ['active', 'inactive'];
@@ -243,7 +366,7 @@ export function preflight(items, { assetIds, plan = null } = {}) {
       for (const key of [value].flat()) {
         const target = lookup.get(key);
         if (!target) add(field, 'Links to an item that no longer exists');
-        else if (field.refType && target.type !== field.refType) add(field, `“${target.title}” is the wrong kind of item`);
+        else if (!acceptsType(field, target.type)) add(field, `“${target.title}” is the wrong kind of item`);
         else if (live && target.status !== 'active') add(field, `“${target.title}” is inactive`);
         else if (live && plan && planBlock(target, plan)) add(field, `“${target.title}” is not available: ${planBlock(target, plan)}`);
       }

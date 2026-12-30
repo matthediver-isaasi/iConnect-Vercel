@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { CONTENT_TYPES, MIN_LEVELS, PLACEHOLDERS_HELP, blankContent, contentType, levelName, readItem } from '@shared/industryContent.js';
+import { CONTENT_TYPES, MIN_LEVELS, PLACEHOLDERS_HELP, acceptsType, blankContent, contentType, levelName, readItem } from '@shared/industryContent.js';
 import { postLibrary, uploadAsset } from './industryLibraryApi';
 
 const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -66,7 +66,7 @@ function Field({ field, value, onChange, candidates, asset, onUpload, uploading 
         {candidates.map((c) => (
           <label key={c.id} className="flex items-center gap-2 text-sm">
             <Checkbox checked={chosen.includes(c.library_key)} onCheckedChange={() => toggle(c.library_key)} />
-            {c.title}{!field.refType && <span className="text-muted-foreground">({typeLabel(c.type)})</span>}
+            {c.title}{(!field.refType || Array.isArray(field.refType)) && <span className="text-muted-foreground">({typeLabel(c.type)})</span>}
           </label>
         ))}
         {!candidates.length && !missing.length && <p className="text-sm text-muted-foreground">Nothing to link to yet.</p>}
@@ -143,7 +143,7 @@ export function ContentItemEditor({ industryId, item, items, assets, onClose, on
             <div key={field.key} className="space-y-1">
               <Label htmlFor={`item-${field.key}`}>{field.label}{field.required ? ' *' : ''}</Label>
               <Field field={field} value={draft.content[field.key]} onChange={(value) => setContent(field.key, value)}
-                candidates={items.filter((i) => i.id !== item.id && (!field.refType || i.type === field.refType))}
+                candidates={items.filter((i) => i.id !== item.id && acceptsType(field, i.type))}
                 asset={files.find((a) => a.id === draft.content[field.key])}
                 uploading={uploading === field.key} onUpload={(file) => upload(field.key, file)} />
             </div>

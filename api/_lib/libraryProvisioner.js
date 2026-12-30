@@ -25,6 +25,12 @@ const ROWS_PER_STEP = 50;
 const FILES_PER_STEP = 3;
 const MAX_AUTOMATIC_ATTEMPTS = 3;
 const FAILED = 'Some sample content could not be created.';
+const NO_ID = '00000000-0000-0000-0000-000000000000';
+/**
+ * Database triggers queue CPD awards for every booking and check-in. The award
+ * audit they lead to can never be deleted, so simulated history queues none.
+ */
+const BOOKING_REFERENCE = { booking: 'id', complex_event_booking: 'id', complex_event_session_checkin: 'booking_id' };
 
 const must = ({ data, error }) => {
   if (error) throw new Error(error.message);
@@ -67,11 +73,24 @@ async function loadAssets(db, items) {
 }
 
 /**
+ * Content types to leave out until the database update that lets them be fully
+ * removed is in place. What depends on them is left out with them. The probe
+ * names a group that cannot exist.
+ */
+export async function unavailableTypes(db) {
+  const { error } = await db.rpc('sample_purge_group_history', { p_tenant_id: NO_ID, p_group_id: NO_ID });
+  if (!error) return [];
+  if (['PGRST202', '42883'].includes(error.code)) return ['conference', 'member_group'];
+  throw new Error(error.message);
+}
+
+/**
  * The library a workspace would be given: its industry's, else the general one,
  * else null. `allowInactive` lets a test run use an industry not yet public.
  */
 export async function findLibrary(db, { industryCode, plan, override = null, allowInactive = false }) {
   const chosen = normalizePersona(industryCode);
+  const unavailable = await unavailableTypes(db);
   for (const code of [...new Set([chosen, ...GENERAL_LIBRARIES].filter(Boolean))]) {
     const found = optional(await db.from('industry').select('*').eq('code', code).limit(1));
     if (found === null) return null;
@@ -85,7 +104,9 @@ export async function findLibrary(db, { industryCode, plan, override = null, all
       throw error;
     }
     const assets = await loadAssets(db, items);
-    const selection = selectItems(items, { plan, override, assetIds: assets.map((asset) => asset.id) });
+    const selection = selectItems(items, {
+      plan, override, unavailable, assetIds: assets.map((asset) => asset.id),
+    });
     if (selection.eligible.size) return { industry, items, assets, selection };
   }
   return null;
@@ -132,17 +153,20 @@ export async function createProvisionJob(db, tenantId, { industryCode, allowInac
   if (!library) return { available: false };
 
   const tenant = must(await db.from('tenant').select('*').eq('id', tenantId).single());
-  const role = must(await db.from('role').select('id').eq('tenant_id', tenantId).eq('is_default', true).limit(1));
+  const role = must(await db.from('role').select('*').eq('tenant_id', tenantId).eq('is_default', true).limit(1));
+  const groups = optional(await db.from('member_group').select('name').eq('tenant_id', tenantId).limit(1000));
   const pages = must(await db.from('i_edit_page').select('slug').eq('tenant_id', tenantId).limit(1000));
-  const { operations, summary } = buildOperations(library.selection, {
+  const { operations, summary, notes } = buildOperations(library.selection, {
     tenantId,
     roleId: role?.[0]?.id,
     context: await personalisation(db, tenant, library.industry, now),
     assets: library.assets,
     takenSlugs: (pages || []).map((page) => page.slug),
+    takenGroupNames: (groups || []).map((group) => group.name),
+    maxMemberGroups: role?.[0]?.max_member_groups ?? null,
     publicUrl: (path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl,
   });
-  const skipped = [...library.selection.skipped, ...library.selection.droppedLinks]
+  const skipped = [...library.selection.skipped, ...library.selection.droppedLinks, ...notes]
     .map(({ type, title, reason }) => ({ type, title, reason }));
   must(await db.from(JOB_TABLE).upsert({
     tenant_id: tenantId, status: 'pending', industry_code: library.industry.code, industry_name: library.industry.name,
@@ -191,25 +215,36 @@ function withoutFiles(row, urls) {
 }
 
 /** List rows that exist, with their stored values so later edits are noticed. */
-async function register(db, tenantId, table, ids) {
-  const stored = must(await db.from(table).select('*').in('id', ids));
+async function register(db, tenantId, table, operations) {
+  const owners = new Map(operations.map((operation) => [operation.row.id, operation.owner]));
+  const stored = must(await db.from(table).select('*').in('id', [...owners.keys()]));
   await registerSamples(db, tenantId, {
-    records: (stored || []).map((row) => ({ table, id: row.id, snapshot: snapshotOf(table, row) })),
+    records: (stored || []).map((row) => ({ table, id: row.id, snapshot: snapshotOf(table, row, owners.get(row.id)) })),
   });
+}
+
+async function cancelQueuedAwards(db, table, operations) {
+  const column = BOOKING_REFERENCE[table];
+  if (!column) return;
+  const ids = [...new Set(operations.map((operation) => operation.row[column]))];
+  for (const outbox of ['event_cpd_badge_outbox', 'event_cpd_points_outbox']) {
+    optional(await db.from(outbox).delete().in('booking_id', ids));
+  }
 }
 
 async function writeRows(db, tenantId, table, operations, failedFiles) {
   const skipped = [];
   const urls = failedFiles.map((path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl);
-  const rows = [];
+  const written = [];
   for (const operation of operations) {
     if (operation.requires && failedFiles.includes(operation.requires)) {
       skipped.push({ type: table, title: operation.label, reason: 'Its file could not be copied' });
-    } else rows.push(withoutFiles(operation.row, urls));
+    } else written.push({ ...operation, row: withoutFiles(operation.row, urls) });
   }
-  if (rows.length) {
-    must(await db.from(table).upsert(rows, { onConflict: 'id', ignoreDuplicates: true }));
-    await register(db, tenantId, table, rows.map((row) => row.id));
+  if (written.length) {
+    must(await db.from(table).upsert(written.map((operation) => operation.row), { onConflict: 'id', ignoreDuplicates: true }));
+    await cancelQueuedAwards(db, table, written);
+    await register(db, tenantId, table, written);
   }
   return skipped;
 }
@@ -295,7 +330,8 @@ export async function cancelProvisionJob(db, tenantId, { now = Date.now() } = {}
   // A step interrupted between writing and listing leaves records to list now.
   if (job.status !== 'cancelled' && job.operations?.[job.position]?.kind === 'row') {
     const step = nextStep(job.operations, job.position);
-    await register(db, tenantId, step[0].table, step.map((operation) => operation.row.id));
+    await cancelQueuedAwards(db, step[0].table, step);
+    await register(db, tenantId, step[0].table, step);
   }
   must(await db.from(JOB_TABLE).update({
     status: 'cancelled', operations: [], lease_token: null, lease_until: null, updated_at: new Date(now).toISOString(),

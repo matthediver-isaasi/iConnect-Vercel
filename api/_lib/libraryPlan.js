@@ -7,9 +7,10 @@ import { createHash } from 'node:crypto';
 import { addDays, format, parseISO } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { enGB } from 'date-fns/locale';
-import { contentType, planBlock } from '../../shared/industryContent.js';
+import { acceptsType, contentType, planBlock } from '../../shared/industryContent.js';
 import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
+import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
 
 export const DEFAULT_TIMEZONE = 'Europe/London';
 export const FILE_BUCKET = 'public-assets';
@@ -45,7 +46,7 @@ const isLink = (field) => field.kind === 'ref' || field.kind === 'refs';
  * Which of an industry's items a workspace on `plan` (with its own `override`)
  * may receive. Every other item is listed with the reason.
  */
-export function selectItems(items, { plan, override = null, assetIds }) {
+export function selectItems(items, { plan, override = null, assetIds, unavailable = [] }) {
   const assets = new Set(assetIds);
   const access = computeEffectiveAccess(plan, override);
   const eligible = new Map();
@@ -59,6 +60,7 @@ export function selectItems(items, { plan, override = null, assetIds }) {
     const definition = contentType(item.type);
     if (!definition) { skip(item, 'Unknown content type'); continue; }
     if (item.status !== 'active') { skip(item, 'Not active'); continue; }
+    if (unavailable.includes(item.type)) { skip(item, 'Needs a database update that is not installed yet'); continue; }
     const blocked = planBlock(item, plan, override);
     if (blocked) { skip(item, blocked); continue; }
     if (item.type === 'membership_benefit' && !access.features.includes('website-builder')) { skip(item, BENEFITS_NEED_PAGES); continue; }
@@ -68,7 +70,7 @@ export function selectItems(items, { plan, override = null, assetIds }) {
   }
 
   const all = new Map(items.map((item) => [item.library_key, item]));
-  const usable = (field, key) => eligible.get(key)?.type === (field.refType || eligible.get(key)?.type);
+  const usable = (field, key) => eligible.has(key) && acceptsType(field, eligible.get(key).type);
   const explain = (field, key) => (all.has(key)
     ? `Needs “${all.get(key).title}”, which is not available`
     : `${field.label}: ${key ? 'the linked item no longer exists' : 'nothing is linked'}`);
@@ -82,6 +84,12 @@ export function selectItems(items, { plan, override = null, assetIds }) {
         skip(item, explain(field, keys[0]), true);
         changed = true;
         break;
+      }
+      // A quiz with no questions cannot be taken.
+      if (eligible.has(item.library_key) && item.type === 'assessment' && ![...eligible.values()]
+        .some((other) => other.type === 'assessment_question' && other.content?.assessment === item.library_key)) {
+        skip(item, 'It has no questions', true);
+        changed = true;
       }
     }
   }
@@ -167,7 +175,9 @@ function pageDesign({ headline, subheadline, image, body }) {
  * @param assets   library file rows ({ id, storage_path, content_type })
  * @param publicUrl (path) => the address a copied file will have
  */
-export function buildOperations(selection, { tenantId, roleId, context, assets, publicUrl, takenSlugs = [] }) {
+export function buildOperations(selection, {
+  tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], maxMemberGroups = null,
+}) {
   const items = [...selection.eligible.values()].map((item) => personaliseContent(item, context));
   const of = (type) => items.filter((item) => item.type === type);
   const has = (type, key) => Boolean(key) && selection.eligible.get(key)?.type === type;
@@ -192,7 +202,12 @@ export function buildOperations(selection, { tenantId, roleId, context, assets, 
   const urlOf = (assetId) => copy(assetId)?.url ?? null;
 
   const rows = [];
-  const add = (table, row, extra = {}) => { rows.push({ kind: 'row', table, row: { ...row }, label: extra.label, ...(extra.requires ? { requires: extra.requires } : {}) }); return row; };
+  const add = (table, row, { label, requires, owner } = {}) => {
+    rows.push({ kind: 'row', table, row: { ...row }, label, ...(requires ? { requires } : {}), ...(owner ? { owner } : {}) });
+    return row;
+  };
+  const notes = [];
+  const note = (type, title, reason) => notes.push({ type, title, reason });
 
   // Membership types: a profile field to hold the choice, then one fee structure each.
   const typeNames = new Set();
@@ -322,6 +337,12 @@ export function buildOperations(selection, { tenantId, roleId, context, assets, 
       'What membership includes');
   }
 
+  const modules = moduleBuilders({
+    tenantId, id, add, of, has, urlOf, at, now, timezone, number, hex, slugify, unique, escapeHtml,
+    members, organisationIds, note, takenGroupNames, maxMemberGroups,
+  });
+  modules.people();
+
   const bookings = [];
   const eventSlugs = new Set();
   for (const item of of('event')) {
@@ -339,14 +360,11 @@ export function buildOperations(selection, { tenantId, roleId, context, assets, 
       location: online ? 'Online' : content.location, is_online: online,
       ticket_price: Number(content.price) || 0, is_unlimited_registration: true,
       image_url: urlOf(content.image), status: 'published', is_sample: true,
+      speaker_ids: modules.speakerIds(content),
     }, { label: item.title });
 
     // Simulated registrations, and attendance for events already held.
-    const past = end < now;
-    const everyone = [...members.entries()].sort(([a], [b]) => number(`${item.key}:${a}`) - number(`${item.key}:${b}`));
-    const count = Math.min(12, Math.ceil(everyone.length * (past ? 0.6 : 0.4)));
-    everyone.slice(0, count).forEach(([key, member], index) => {
-      const reference = hex(`${tenantId}:${item.key}:${key}`).slice(0, 12).toUpperCase();
+    modules.attendeesOf(item, end < now).forEach(({ key, member, attended }) => {
       bookings.push({
         label: `${member.first_name} ${member.last_name}: ${item.title}`,
         row: {
@@ -354,23 +372,29 @@ export function buildOperations(selection, { tenantId, roleId, context, assets, 
           organization_id: member.organization_id, event_name: item.title,
           attendee_email: member.email, attendee_first_name: member.first_name, attendee_last_name: member.last_name,
           attendee_job_title: member.job_title, ticket_price: 0, total_cost: 0, payment_method: 'free',
-          booking_reference: `SMP-${reference}`, status: 'confirmed',
-          checked_in_at: past && (index === 0 || number(`${reference}:attended`) % 4 !== 0) ? start.toISOString() : null,
-          created_at: new Date(Math.min(now.getTime(), start.getTime()) - (2 + (number(reference) % 20)) * 86400000).toISOString(),
+          status: 'confirmed', checked_in_at: attended ? start.toISOString() : null,
+          ...modules.bookingDetails(item, key, start),
         },
       });
     });
   }
   bookings.forEach(({ row, label }) => add('booking', row, { label }));
+  modules.conferences();
+  modules.learning();
+  modules.community();
 
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
-    'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', 'event', 'booking'];
+    'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES];
   rows.sort((a, b) => ORDER.indexOf(a.table) - ORDER.indexOf(b.table));
 
   const summary = {};
   for (const item of items) summary[item.type] = (summary[item.type] || 0) + 1;
-  if (bookings.length) summary.registration = bookings.length;
-  return { operations: [...files.values(), ...rows], summary };
+  // Count what was created, including the simulated history.
+  for (const [type, ...tables] of [['registration', 'booking', 'complex_event_booking'], ['course_record', 'lms_enrolment']]) {
+    const total = rows.filter((operation) => tables.includes(operation.table)).length;
+    if (total) summary[type] = total;
+  }
+  return { operations: [...files.values(), ...rows], summary, notes };
 }
 
 export const typeLabel = labelOf;

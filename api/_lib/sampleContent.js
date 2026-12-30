@@ -9,14 +9,15 @@ import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { ABSENT, SAMPLE_FLAG_TABLES } from './sampleGuard.js';
 import { forgetSample, readRegister } from './sampleRegister.js';
-import { SAMPLE_REFERENCES, SAMPLE_VALUE_TABLES } from './sampleReferences.js';
+import { SAMPLE_PARTS, SAMPLE_REFERENCES } from './sampleReferences.js';
 
 export const SNAPSHOT_KEY = 'sample_snapshot';
 
 /**
  * Removal rules per type. `order` puts children before parents (a kept member
  * keeps its sample organisation). A new sample type declares its rule here;
- * a registered record without one is kept and reported.
+ * a registered record without one is kept and reported. Rows that are part of
+ * one of these (`SAMPLE_PARTS`) are removed with it.
  */
 export const SAMPLE_TYPES = {
   event: {
@@ -43,7 +44,7 @@ export const SAMPLE_TYPES = {
     // Genuine profiles can choose a type by name, which no column links to.
     usedBy: async (db, row, skip) => {
       if (!row.structure_field_id) return null;
-      for (const source of Object.keys(SAMPLE_VALUE_TABLES)) {
+      for (const source of ['member_preference_value', 'organization_preference_value']) {
         const values = await allRows(() => db.from(source).select('id')
           .eq('field_id', row.structure_field_id).eq('value', row.structure_match_value).order('id'));
         if (values.some((value) => !skip(source).includes(value.id))) return 'profile values';
@@ -55,6 +56,37 @@ export const SAMPLE_TYPES = {
     order: 70, ...SAMPLE_REFERENCES.preference_field,
     listed: [['form', 'fields']],
     editable: ['label', 'options', 'is_active'],
+  },
+  complex_event: {
+    order: 11, ...SAMPLE_REFERENCES.complex_event,
+    listed: [['resource', 'linked_events']],
+    editable: ['title', 'summary', 'description', 'start_date', 'end_date', 'location', 'image_url', 'status'],
+  },
+  lms_course: {
+    order: 12, ...SAMPLE_REFERENCES.lms_course,
+    editable: ['title', 'description', 'status', 'category', 'cpd_points', 'banner_image_url'],
+  },
+  speaker: {
+    order: 14, ...SAMPLE_REFERENCES.speaker,
+    listed: [['event', 'speaker_ids'], ['complex_event_session', 'speaker_ids'], ['event_agenda_item', 'speaker_ids']],
+    editable: ['full_name', 'email', 'job_title', 'organization', 'biography', 'profile_photo_url', 'member_id'],
+  },
+  event_sponsor: {
+    order: 15, ...SAMPLE_REFERENCES.event_sponsor,
+    editable: ['name', 'description', 'logo_url', 'website_url', 'organization_id'],
+  },
+  member_group: {
+    order: 35, ...SAMPLE_REFERENCES.member_group,
+    editable: ['name', 'description', 'about_the_group', 'header_image_url', 'roles', 'leadership_roles', 'is_public', 'allow_self_join'],
+    // People who were in the group and left are part of its genuine history.
+    usedBy: async (db, row) => {
+      const history = await allRows(() => db.from('member_group_membership_history').select('id, member_id')
+        .eq('group_id', row.id).order('id'));
+      if (!history.length) return null;
+      const samples = new Set((await allRows(() => db.from('member').select('id')
+        .eq('tenant_id', row.tenant_id).eq('is_sample', true).order('id'))).map((member) => member.id));
+      return history.some((entry) => !samples.has(entry.member_id)) ? 'past group memberships' : null;
+    },
   },
   blog_post: {
     order: 20, ...SAMPLE_REFERENCES.blog_post, indexed: 'blog_post',
@@ -78,20 +110,23 @@ export const SAMPLE_TYPES = {
 /** Where a file can be referred to. A seeded file is deleted only when none does. */
 const FILE_REFERRERS = ['tenant', 'file_repository', 'event', 'event_email', 'event_sponsor', 'blog_post', 'news_post',
   'resource', 'organization', 'member', 'i_edit_page', 'i_edit_page_element', 'iedit_page', 'system_settings',
-  'email_template', 'email_campaign'];
+  'email_template', 'email_campaign', 'speaker', 'event_sponsor', 'complex_event', 'complex_event_session',
+  'lms_course', 'lms_lesson_block', 'member_group'];
 
 const typesInOrder = () => Object.keys(SAMPLE_TYPES).sort((a, b) => SAMPLE_TYPES[a].order - SAMPLE_TYPES[b].order);
 const normalise = (value) => (value === null || value === undefined ? '' : JSON.stringify(value));
 const pick = (table, row) => Object.fromEntries(SAMPLE_TYPES[table].editable.map((field) => [field, row[field] ?? null]));
-const nameOf = (row) => row.title || row.label || row.name || `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email
+const nameOf = (row) => row.title || row.label || row.name || row.full_name || `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email
   || (row.attendee_email && `${row.attendee_first_name || ''} ${row.attendee_last_name || ''}: ${row.event_name || 'registration'}`) || 'Sample record';
 const words = (table) => table.replace(/^i_?edit_/, 'page_').replaceAll('_', ' ');
 
 /** What to remember about a seeded row, to tell later whether it was edited. */
-export function snapshotOf(table, row) {
-  if (SAMPLE_VALUE_TABLES[table]) return { value: row.value };
+export function snapshotOf(table, row, owner = null) {
+  if (SAMPLE_PARTS[table]) return { ...compared(table, row), ...(owner ? { owner } : {}) };
   return SAMPLE_TYPES[table] ? pick(table, row) : null;
 }
+const compared = (table, row) => Object.fromEntries(SAMPLE_PARTS[table].compare.map((field) => [field, row[field] ?? null]));
+const chunks = (list, size = 100) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 /** Every page of a query; `build` returns a fresh builder. Absent schema is empty. */
 async function allRows(build) {
@@ -178,6 +213,22 @@ async function referencedIn(db, tenantId, source, column, ids, removing, skip) {
   const own = SAMPLE_TYPES[source] ? [...(removing.get(source) || [])] : skip(source);
   const authors = source === 'article_comment' && column === 'article_id' ? [...(removing.get('member') || [])] : [];
   const derived = source === 'member_group_assignment';
+  const leaving = source === 'member_group_membership_history' ? removing.get('member_group') : null;
+  // Long exclusion lists do not fit in a request address, and parts of sample
+  // records have many rows: read the matches and leave those out here instead.
+  if (leaving || SAMPLE_PARTS[source] || own.length > 100) {
+    const excluded = new Set(own);
+    const extra = leaving ? ', group_id' : derived ? ', assignment_source' : '';
+    for (const chunk of chunks(ids)) {
+      const rows = await allRows(() => db.from(source).select(`id, ${column}${extra}`).in(column, chunk).order('id'));
+      for (const row of rows) {
+        if (excluded.has(row.id) || leaving?.has(row.group_id)) continue;
+        if (derived && row.assignment_source === 'automatic') continue;
+        found.add(row[column]);
+      }
+    }
+    return found;
+  }
   // Tenant-less rows count too; some tables have no tenant column at all.
   let variants = derived ? [[true, true], [false, true], [true, false], [false, false]] : [[true, false], [false, false]];
 
@@ -222,6 +273,33 @@ async function referencedByFunction(db, source, column, ids) {
 }
 
 /** Map of sample id to the kinds of genuine record that point at it. */
+/**
+ * Conferences, courses and groups with a part that was added or edited since
+ * setup: map of record id to what changed.
+ */
+async function partsInUse(db, table, ids, seeded, records) {
+  const changes = new Map();
+  for (const [source, rule] of Object.entries(SAMPLE_PARTS)) {
+    if (rule.root !== table || !rule.parent) continue;
+    const written = new Set((seeded.get(source) || []).map((row) => row.id));
+    const listed = new Set(records.filter((row) => row.source === source).map((row) => row.ref));
+    for (const [parentTable, column] of rule.parent) {
+      const owners = parentTable === table ? new Map(ids.map((id) => [id, id]))
+        : new Map((seeded.get(parentTable) || []).map((row) => [row.id, row.owner]));
+      for (const chunk of chunks([...owners.keys()])) {
+        const rows = await allRows(() => db.from(source).select(`id, ${column}`).in(column, chunk).order('id'));
+        for (const row of rows) {
+          if (written.has(row.id)) continue;
+          const owner = owners.get(row[column]);
+          if (!changes.has(owner)) changes.set(owner, new Set());
+          changes.get(owner).add(listed.has(String(row.id)) ? 'edited since it was created' : `in use by your workspace data (${words(source)})`);
+        }
+      }
+    }
+  }
+  return changes;
+}
+
 async function references(db, tenantId, table, ids, removing, skip) {
   const links = new Map();
   const note = (id, source) => {
@@ -236,7 +314,8 @@ async function references(db, tenantId, table, ids, removing, skip) {
   for (const [source, column] of rule.listed || []) {
     const rows = await allRows(() => db.from(source).select(`id, ${column}`)
       .eq('tenant_id', tenantId).not(column, 'is', null).order('id'));
-    const text = JSON.stringify(rows.filter((row) => !removing.get(source)?.has(row.id)));
+    const gone = new Set(SAMPLE_TYPES[source] ? removing.get(source) : skip(source));
+    const text = JSON.stringify(rows.filter((row) => !gone.has(row.id)));
     ids.filter((id) => text.includes(id)).forEach((id) => note(id, source));
   }
   return links;
@@ -244,13 +323,16 @@ async function references(db, tenantId, table, ids, removing, skip) {
 
 /** Telemetry, per-viewer state and automatic memberships go with the item. */
 async function removeOwned(db, table, id, seeded) {
-  // Profile values written by setup go with their owner.
-  for (const [source, rule] of Object.entries(SAMPLE_VALUE_TABLES)) {
-    if (rule.owner !== table) continue;
-    const own = (seeded.get(source) || []).filter((value) => value.owner === id).map((value) => value.id);
-    if (!own.length) continue;
-    const { error } = await db.from(source).delete().in('id', own);
-    if (error && !ABSENT.has(error.code)) console.warn(`[sampleContent] could not clear ${source}:`, error.message);
+  // What setup wrote as part of this record goes with it, children first.
+  for (const [source, rule] of Object.entries(SAMPLE_PARTS).reverse()) {
+    if (rule.root !== table) continue;
+    const own = (seeded.get(source) || []).filter((row) => row.owner === id).map((row) => row.id);
+    for (const chunk of chunks(own)) {
+      for (const [owned, column] of [...(rule.owned || []), [source, 'id']]) {
+        const { error } = await db.from(owned).delete().in(column, chunk);
+        if (error && !ABSENT.has(error.code)) console.warn(`[sampleContent] could not clear ${owned}:`, error.message);
+      }
+    }
   }
   if (table === 'member') {
     const { error } = await db.from('member_group_assignment').delete().eq('member_id', id).eq('assignment_source', 'automatic');
@@ -325,24 +407,23 @@ async function loadSamples(db, tenantId) {
 }
 
 /**
- * Seeded profile values that still hold what was seeded (`seeded`), and listed
- * ones that no longer exist (`gone`). A changed value counts as genuine.
+ * Seeded parts that still hold what was seeded (`seeded`), and listed ones that
+ * no longer exist (`gone`). A changed row counts as genuine.
  */
-async function loadSeededValues(db, records) {
+async function loadSeededParts(db, records) {
   const seeded = new Map();
   const gone = [];
-  for (const [source, rule] of Object.entries(SAMPLE_VALUE_TABLES)) {
+  for (const [source, rule] of Object.entries(SAMPLE_PARTS)) {
     const listed = records.filter((row) => row.source === source);
     const rows = [];
-    for (let i = 0; i < listed.length; i += 100) {
-      rows.push(...await allRows(() => db.from(source).select(`id, value, ${rule.column}`)
-        .in('id', listed.slice(i, i + 100).map((row) => row.ref)).order('id')));
+    for (const chunk of chunks(listed)) {
+      rows.push(...await allRows(() => db.from(source).select('*').in('id', chunk.map((row) => row.ref)).order('id')));
     }
     const byId = new Map(rows.map((row) => [row.id, row]));
     gone.push(...listed.filter((row) => !byId.has(row.ref)).map((row) => [source, row.ref]));
-    seeded.set(source, listed.filter((row) => byId.has(row.ref)
-      && normalise(byId.get(row.ref).value) === normalise(row.snapshot?.value))
-      .map((row) => ({ id: row.ref, owner: byId.get(row.ref)[rule.column] })));
+    seeded.set(source, listed.filter((row) => byId.has(row.ref) && Object.entries(compared(source, byId.get(row.ref)))
+      .every(([field, value]) => normalise(value) === normalise(row.snapshot?.[field])))
+      .map((row) => ({ id: row.ref, owner: rule.column ? byId.get(row.ref)[rule.column] : row.snapshot?.owner })));
   }
   return { seeded, gone };
 }
@@ -373,14 +454,14 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
   const removing = new Map();
   const plan = [];
   const kept = [];
-  const { seeded, gone } = await loadSeededValues(db, records);
-  // Seeded values never keep their owner; they keep a field only while the owner stays.
+  const { seeded, gone } = await loadSeededParts(db, records);
+  // Seeded parts never keep their owner; they keep other records only while the owner stays.
   const skipFor = (table) => (source) => {
-    const rule = SAMPLE_VALUE_TABLES[source];
+    const rule = SAMPLE_PARTS[source];
     if (!rule) return [];
-    const values = seeded.get(source) || [];
-    return (table === rule.owner ? values : values.filter((value) => removing.get(rule.owner)?.has(value.owner)))
-      .map((value) => value.id);
+    const parts = seeded.get(source) || [];
+    return (table === rule.root ? parts : parts.filter((row) => removing.get(rule.root)?.has(row.owner)))
+      .map((row) => row.id);
   };
   for (const { table, rows, registered } of tables) {
     const present = new Set(rows.map((row) => String(row.id)));
@@ -388,6 +469,9 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
     if (!rows.length) continue;
     const skip = skipFor(table);
     const links = await references(db, tenantId, table, rows.map((row) => row.id), removing, skip);
+    const changed = await partsInUse(db, table, rows.map((row) => row.id), seeded, records);
+    const staying = new Map();
+    const leaving = new Map();
     for (const row of rows) {
       const listed = entry.get(`${table}:${row.id}`);
       const also = await SAMPLE_TYPES[table].usedBy?.(db, row, skip);
@@ -397,17 +481,33 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
         // Deleting a linked record would delete it in the CRM too.
         : row.zoho_crm_id || row.zoho_organization_id ? 'linked to a CRM record'
         : used ? `in use by your workspace data (${[...used].sort().join(', ')})`
-          : isEdited(table, row, expected) ? 'edited since it was created' : null;
-      if (reason) kept.push({ type: table, id: row.id, name: nameOf(row), reason });
-      else {
-        if (!removing.has(table)) removing.set(table, new Set());
-        removing.get(table).add(row.id);
-        plan.push({ table, row });
+          : isEdited(table, row, expected) ? 'edited since it was created'
+            : [...(changed.get(row.id) || [])].sort()[0] || null;
+      if (reason) staying.set(row.id, { row, reason });
+      else leaving.set(row.id, row);
+    }
+    // A record that stays keeps the records of its own kind that it needs.
+    const [source, from, to] = SAMPLE_TYPES[table].requires || [];
+    for (let queue = source ? [...staying.keys()] : []; queue.length;) {
+      const needed = await allRows(() => db.from(source).select(`id, ${to}`).in(from, queue).order('id'));
+      queue = [];
+      for (const link of needed) {
+        const row = leaving.get(link[to]);
+        if (!row) continue;
+        leaving.delete(row.id);
+        staying.set(row.id, { row, reason: 'needed by a record you are keeping' });
+        queue.push(row.id);
       }
+    }
+    for (const { row, reason } of staying.values()) kept.push({ type: table, id: row.id, name: nameOf(row), reason });
+    for (const row of leaving.values()) {
+      if (!removing.has(table)) removing.set(table, new Set());
+      removing.get(table).add(row.id);
+      plan.push({ table, row });
     }
   }
   // Never delete something this code has no dependency rules for.
-  for (const listed of records.filter((row) => !SAMPLE_TYPES[row.source] && !SAMPLE_VALUE_TABLES[row.source])) {
+  for (const listed of records.filter((row) => !SAMPLE_TYPES[row.source] && !SAMPLE_PARTS[row.source])) {
     kept.push({ type: listed.source, id: listed.ref, name: words(listed.source), reason: 'cannot be removed automatically' });
   }
 
@@ -423,12 +523,17 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
       continue;
     }
     removed[table] += count || 0;
+    // Before it is forgotten: the database only purges a listed sample group.
+    if (table === 'member_group') {
+      const purged = await db.rpc('sample_purge_group_history', { p_tenant_id: tenantId, p_group_id: row.id });
+      if (purged.error) console.warn('[sampleContent] could not clear group history:', purged.error.message);
+    }
     await removeFromSearch(db, table, row.id, tenantId);
     await forgetSample(db, tenantId, 'record', table, row.id);
   }
   for (const [table, id] of gone) await forgetSample(db, tenantId, 'record', table, id);
-  // Values deleted with their owners, by us or by the database.
-  for (const [source, id] of (await loadSeededValues(db, records)).gone) await forgetSample(db, tenantId, 'record', source, id);
+  // Parts deleted with their owners, by us or by the database.
+  for (const [source, id] of (await loadSeededParts(db, records)).gone) await forgetSample(db, tenantId, 'record', source, id);
 
   const files = await removeFiles(db, tenantId, assets, kept);
   if (files) removed.file = files;

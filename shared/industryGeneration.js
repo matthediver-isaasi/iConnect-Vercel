@@ -44,6 +44,9 @@ export const MAX_PER_RUN = 200;
 const DEFAULT_QUANTITY = {
   membership_benefit: 6, membership_type: 3, organisation: 5, member: 8, web_page: 5,
   news: 5, article: 3, resource: 4, event: 4,
+  speaker: 4, sponsor: 4, conference: 1, conference_session: 6, registration: 0,
+  course: 2, course_module: 3, lesson: 6, assessment: 2, assessment_question: 8, course_record: 0,
+  member_group: 2, group_role: 8, discussion: 3, discussion_reply: 6,
 };
 export const defaultQuantity = (key) => DEFAULT_QUANTITY[key] ?? 3;
 
@@ -84,9 +87,9 @@ export function quantityProblem(quantities, items) {
   if (entries.reduce((sum, [, n]) => sum + n, 0) > MAX_PER_RUN) return `One run can make at most ${MAX_PER_RUN} items`;
   for (const [key] of entries) {
     const needed = contentType(key).fields.find((f) => f.required && f.refType
-      && !quantities[f.refType] && !items.some((i) => i.type === f.refType));
+      && ![f.refType].flat().some((type) => quantities[type] || items.some((i) => i.type === type)));
     if (needed) {
-      return `${contentType(key).plural} need a ${contentType(needed.refType).label.toLowerCase()} first: include that category too`;
+      return `${contentType(key).plural} need a ${contentType([needed.refType].flat()[0]).label.toLowerCase()} first: include that category too`;
     }
   }
   return null;

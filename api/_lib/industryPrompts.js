@@ -2,7 +2,7 @@
  * Prompts and output checks for library generation. Built from the content type
  * registry, so types added later are generated without changes here. Pure.
  */
-import { contentType, readItem } from '../../shared/industryContent.js';
+import { acceptsType, contentType, readItem } from '../../shared/industryContent.js';
 import { GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, documentFields } from '../../shared/industryGeneration.js';
 
 const PLACEHOLDER_ASSET = '00000000-0000-4000-8000-000000000000';
@@ -43,7 +43,7 @@ function fieldSpec(field, items, selfKey) {
   if (field.kind === 'select') return `${head} one of ${field.options.map(([v, label]) => `"${v}" (${label})`).join(', ')}`;
   if (field.kind === 'richtext') return `${head} HTML using only p, h2, h3, ul, ol, li, strong and em; a few short paragraphs, under 4000 characters`;
   if (field.kind === 'ref' || field.kind === 'refs') {
-    const candidates = items.filter((i) => i.library_key !== selfKey && (!field.refType || i.type === field.refType))
+    const candidates = items.filter((i) => i.library_key !== selfKey && acceptsType(field, i.type))
       .slice(-CANDIDATE_LIMIT);
     if (!candidates.length) return `${head} omit (nothing to link to)`;
     const shape = field.kind === 'ref' ? 'one key' : 'an array of up to 4 keys';
@@ -141,7 +141,7 @@ export function readGenerated(raw, { type, existing, ownName, keep = null }) {
       if (keep?.content[field.key]?.length) value = keep.content[field.key];
       else {
         // Only links to real items of the right kind survive.
-        const valid = [value].flat().filter((key) => byKey.has(key) && (!field.refType || byKey.get(key).type === field.refType));
+        const valid = [value].flat().filter((key) => byKey.has(key) && acceptsType(field, byKey.get(key).type));
         value = field.kind === 'ref' ? valid[0] : valid.slice(0, field.max);
         if (field.required && !valid.length) return { error: `${field.label} is missing` };
       }

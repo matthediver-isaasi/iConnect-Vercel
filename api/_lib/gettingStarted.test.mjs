@@ -20,10 +20,11 @@ function fakeDb(tables, { missing = [] } = {}) {
       match: (m) => { Object.entries(m).forEach(([c, v]) => filters.push((r) => r[c] === v)); return q; },
       neq: (c, v) => { filters.push((r) => r[c] !== v); return q; },
       in: (c, v) => { filters.push((r) => v.includes(r[c])); return q; },
-      not: (c) => { filters.push((r) => r[c] != null); return q; },
+      not: (c, op, v) => { filters.push(op === 'in' ? (r) => !v.slice(1, -1).split(',').includes(String(r[c])) : (r) => r[c] != null); return q; },
       or: () => q,
       order: () => q,
       limit: () => q,
+      range: (first) => { if (first) filters.push(() => false); return q; },
       single: () => { single = true; return q; },
       maybeSingle: () => { single = true; return q; },
       then: (resolve, reject) => Promise.resolve(run()).then(resolve, reject),
@@ -269,7 +270,8 @@ describe('sample removal', () => {
       db.tables.event.push({ id: 'real', tenant_id: T, is_sample: false, title: 'Real' });
       const result = await removeSampleContent(T, { db });
       assert.deepEqual(result.kept, []);
-      assert.deepEqual(result.removed, { event: 1, blog_post: 0, resource: 1, member: 2, organization: 1 });
+      // Every sample type is counted; only these have anything here.
+      assert.partialDeepStrictEqual(result.removed, { event: 1, blog_post: 0, resource: 1, member: 2, organization: 1 });
       assert.deepEqual(db.tables.event.map((e) => e.id), ['real']);
     });
   }
@@ -282,9 +284,9 @@ describe('sample removal', () => {
     db.tables.member.push({ id: 'real', tenant_id: T, is_sample: false, organization_id: 'o1' });
     const result = await removeSampleContent(T, { db });
     assert.deepEqual(result.kept.map((k) => [k.type, k.reason]), [
-      ['event', 'in use by your workspace data'],
+      ['event', 'in use by your workspace data (booking)'],
       ['resource', 'edited since it was created'],
-      ['organization', 'in use by your workspace data'],
+      ['organization', 'in use by your workspace data (member)'],
     ]);
     assert.equal(result.removed.member, 2);
     assert.ok(db.tables.member.some((m) => m.id === 'real'));

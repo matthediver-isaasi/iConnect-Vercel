@@ -48,7 +48,10 @@ export async function registeredIds(db, tenantId, table) {
 }
 
 /** Tables a library copy writes that cannot carry an is_sample flag. */
-export const UNFLAGGED_SAMPLE_TABLES = new Set(['membership_tier_config', 'i_edit_page', 'news_post', 'booking']);
+export const UNFLAGGED_SAMPLE_TABLES = new Set([
+  'membership_tier_config', 'i_edit_page', 'news_post', 'booking',
+  'speaker', 'event_sponsor', 'complex_event', 'complex_event_session_checkin', 'lms_course', 'member_group',
+]);
 
 /**
  * A filter that keeps sample records from looking like the organisation's own
