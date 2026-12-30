@@ -2518,61 +2518,77 @@ export default function EventsPage({
                           )}
                           <div className="pt-3 border-t border-slate-100">
                             {memberInfo && (!resolvedIsFeatureExcluded?.('events.browse-events.create') || !resolvedIsFeatureExcluded?.('events.browse-events.view-attendees')) && (
-                              <div className="flex items-center gap-2 mb-3">
-                                {!resolvedIsFeatureExcluded?.('events.browse-events.create') && (
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      window.location.href = createPageUrl("CreateComplexEvent") + "?id=" + event.id;
-                                    }}
-                                    className="flex-1"
-                                    data-testid={`button-edit-event-${event.id}`}
-                                  >
-                                    <Pencil className="w-4 h-4 mr-1" />
-                                    Edit
-                                  </Button>
-                                )}
-                                {!resolvedIsFeatureExcluded?.('events.browse-events.view-attendees') && (
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm"
-                                    onClick={(e) => handleComplexAttendeesClick(e, event)}
-                                    className="flex-1 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
-                                    aria-label={getEventAttendeeCountDisplay(event.id).ariaLabel}
-                                    data-testid={`button-attendees-event-${event.id}`}
-                                  >
-                                     {getEventAttendeeCountDisplay(event.id).kind === 'loading'
-                                       ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                                       : <span aria-hidden="true">{getEventAttendeeCountDisplay(event.id).text}</span>}
-                                     <span>{event.waiting_list_enabled ? 'Waiting List' : 'Attendees'}</span>
-                                  </Button>
-                                )}
-                                {canViewAttendees && (
-                                  <EventClickCountMetric
-                                    eventId={event.id}
-                                    count={getEventClickCount(event)}
-                                    isLoading={eventClickCountsLoading}
-                                    isError={eventClickCountsError}
-                                  />
-                                )}
-                                {!resolvedIsFeatureExcluded?.('events.browse-events.create') && (
-                                  <Button 
-                                    variant="outline" 
-                                    size="sm"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setComplexDeleteTarget(event);
-                                    }}
-                                    className="flex-1 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                                    data-testid={`button-delete-event-${event.id}`}
-                                  >
-                                    <Trash2 className="w-4 h-4 mr-1" />
-                                    Delete
-                                  </Button>
-                                )}
-                              </div>
+                              <TooltipProvider delayDuration={100}>
+                                <div className="flex items-center gap-2 mb-3">
+                                  {!resolvedIsFeatureExcluded?.('events.browse-events.create') && (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            window.location.href = createPageUrl("CreateComplexEvent") + "?id=" + event.id;
+                                          }}
+                                          className="flex-1"
+                                          aria-label="Edit"
+                                          data-testid={`button-edit-event-${event.id}`}
+                                        >
+                                          <Pencil className="w-4 h-4" />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>Edit</TooltipContent>
+                                    </Tooltip>
+                                  )}
+                                  {!resolvedIsFeatureExcluded?.('events.browse-events.view-attendees') && (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm"
+                                          onClick={(e) => handleComplexAttendeesClick(e, event)}
+                                          className="flex-1 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
+                                          aria-label={getEventAttendeeCountDisplay(event.id).ariaLabel}
+                                          data-testid={`button-attendees-event-${event.id}`}
+                                        >
+                                           {getEventAttendeeCountDisplay(event.id).kind === 'loading'
+                                             ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                             : <span aria-hidden="true">{getEventAttendeeCountDisplay(event.id).text}</span>}
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>{event.waiting_list_enabled ? 'Waiting List' : 'Attendees'}</TooltipContent>
+                                    </Tooltip>
+                                  )}
+                                  {canViewAttendees && (
+                                    <EventClickCountMetric
+                                      eventId={event.id}
+                                      count={getEventClickCount(event)}
+                                      isLoading={eventClickCountsLoading}
+                                      isError={eventClickCountsError}
+                                    />
+                                  )}
+                                  {!resolvedIsFeatureExcluded?.('events.browse-events.create') && (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setComplexDeleteTarget(event);
+                                          }}
+                                          className="flex-1 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                          aria-label="Delete"
+                                          data-testid={`button-delete-event-${event.id}`}
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>Delete</TooltipContent>
+                                    </Tooltip>
+                                  )}
+                                </div>
+                              </TooltipProvider>
                             )}
 
                             {!resolvedIsFeatureExcluded?.('events.event-details') && (
