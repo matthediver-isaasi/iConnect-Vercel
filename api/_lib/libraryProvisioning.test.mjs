@@ -361,6 +361,21 @@ test('an interrupted or failed copy resumes without duplicates', async () => {
   assert.deepEqual((await removeSampleContent(tenantId, { db })).kept, []);
 });
 
+test('a record the database refuses is left out and the rest are still created', async () => {
+  const tenantId = world({ plan: 'enterprise' });
+  await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });
+  db.failures.push({ table: 'member', action: 'upsert', code: '23502', when: (row) => row.first_name === 'Priya' });
+  db.failures.push({ table: 'booking', action: 'upsert', code: '23503', when: () => true });
+  const job = await finish(tenantId);
+  assert.equal(job.status, 'complete');
+  assert.equal(job.error, null);
+  assert.ok(db.rows('member').length && !db.rows('member').some((m) => m.first_name === 'Priya'));
+  assert.ok(db.rows('event').length);
+  assert.equal(db.rows('booking').length, 0);
+  const { skipped } = await loadJob(db, tenantId);
+  assert.ok(skipped.some((s) => s.reason === 'It could not be created' && /Priya/.test(s.title)));
+});
+
 test('exhausted failures never crowd out abandoned copies', async () => {
   const tenantId = world();
   await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });

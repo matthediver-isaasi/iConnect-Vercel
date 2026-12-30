@@ -25,6 +25,8 @@ const ROWS_PER_STEP = 50;
 const FILES_PER_STEP = 3;
 const MAX_AUTOMATIC_ATTEMPTS = 3;
 const FAILED = 'Some sample content could not be created.';
+/** Postgres data exceptions (22) and constraint violations (23). */
+const REFUSED_RECORD = /^2[23]/;
 const NO_ID = '00000000-0000-0000-0000-000000000000';
 /**
  * Database triggers queue CPD awards for every booking and check-in. The award
@@ -240,6 +242,30 @@ async function cancelQueuedAwards(db, table, operations) {
   }
 }
 
+/**
+ * Rows saved together need not set the same columns: `defaultToNull: false`
+ * gives each one the database default. A record the database refuses (its data
+ * or constraints, not an outage) is left out so the rest are still created.
+ */
+async function insertRows(db, table, operations) {
+  const insert = (rows) => db.from(table).upsert(rows, { onConflict: 'id', ignoreDuplicates: true, defaultToNull: false });
+  const { error } = await insert(operations.map((operation) => operation.row));
+  if (!error) return { saved: operations, refused: [] };
+  if (!REFUSED_RECORD.test(error.code || '')) throw new Error(error.message);
+  const saved = [];
+  const refused = [];
+  for (const operation of operations) {
+    const result = await insert([operation.row]);
+    if (!result.error) saved.push(operation);
+    else if (!REFUSED_RECORD.test(result.error.code || '')) throw new Error(result.error.message);
+    else {
+      console.error(`[libraryProvisioner] ${table} ${operation.row.id} refused:`, result.error.message);
+      refused.push({ type: table, title: operation.label, reason: 'It could not be created' });
+    }
+  }
+  return { saved, refused };
+}
+
 async function writeRows(db, tenantId, table, operations, failedFiles) {
   const skipped = [];
   const urls = failedFiles.map((path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl);
@@ -250,9 +276,12 @@ async function writeRows(db, tenantId, table, operations, failedFiles) {
     } else written.push({ ...operation, row: withoutFiles(operation.row, urls) });
   }
   if (written.length) {
-    must(await db.from(table).upsert(written.map((operation) => operation.row), { onConflict: 'id', ignoreDuplicates: true }));
-    await cancelQueuedAwards(db, table, written);
-    await register(db, tenantId, table, written);
+    const { saved, refused } = await insertRows(db, table, written);
+    skipped.push(...refused);
+    if (saved.length) {
+      await cancelQueuedAwards(db, table, saved);
+      await register(db, tenantId, table, saved);
+    }
   }
   return skipped;
 }

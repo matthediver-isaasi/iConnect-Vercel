@@ -52,10 +52,12 @@ export function fakeDb({ missing = [], cascades = {}, rpcs = {} } = {}) {
     };
     function run() {
       if (missing.includes(name)) return { data: null, error: MISSING };
-      const failure = failures.findIndex((f) => f.table === name && f.action === action);
+      // A failure with `when` refuses every matching write; otherwise it happens once.
+      const failure = failures.findIndex((f) => f.table === name && f.action === action && (!f.when || (payload || []).some(f.when)));
       if (failure !== -1) {
-        failures.splice(failure, 1);
-        return { data: null, error: { code: 'XX000', message: `simulated failure on ${name}` } };
+        const { code = 'XX000', when } = failures[failure];
+        if (!when) failures.splice(failure, 1);
+        return { data: null, error: { code, message: `simulated failure on ${name}` } };
       }
       if (action === 'insert' || action === 'upsert') {
         const keys = (options.onConflict || 'id').split(',');
