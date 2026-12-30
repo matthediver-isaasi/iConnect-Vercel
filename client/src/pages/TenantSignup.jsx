@@ -11,7 +11,6 @@ import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import SiteHeader from "@/components/landing/SiteHeader";
 import SalesFooter from "@/components/landing/SalesFooter";
 import TrialPanel from "@/components/signup/TrialPanel";
-import PlanComparison from "@/components/signup/PlanComparison";
 
 // Self-serve signup is now a two-step email-verification flow:
 //   1. This page collects the org/admin details and POSTs to /api/public/signup-start
@@ -79,10 +78,7 @@ export default function TenantSignup() {
   // The last answer, kept with the address it was about so a stale one is never shown.
   const [slugCheck, setSlugCheck] = useState({ slug: "", available: null });
   const [plans, setPlans] = useState({ loaded: false, levels: [], billing: null });
-  const [interval, setInterval] = useState("year");
-  const [comparing, setComparing] = useState(false);
   const formHeading = useRef(null);
-  const comparisonHeading = useRef(null);
   // Carried over from a "choose this level" link; never asked for here.
   const level = searchParams.get("level") || "";
 
@@ -91,7 +87,7 @@ export default function TenantSignup() {
     fetch("/api/public/package-levels")
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null, bespoke: json?.bespoke || null }));
+      .then((json) => setPlans({ loaded: true, levels: json?.levels || [], billing: json?.billing || null, partnership: json?.launchPartnership || null }));
   }, []);
 
   useEffect(() => {
@@ -117,16 +113,6 @@ export default function TenantSignup() {
 
   // Trial buttons link here from far down a page, and the confirmation is short.
   useEffect(() => { window.scrollTo(0, 0); }, [submitted]);
-
-  // Scroll once the comparison is on the page.
-  useEffect(() => {
-    if (comparing) scrollTo(comparisonHeading.current);
-  }, [comparing]);
-
-  const hideComparison = () => {
-    setComparing(false);
-    scrollTo(formHeading.current);
-  };
 
   // The header's trial button. Waits for the form and the closed menu to be drawn.
   const goToForm = () => {
@@ -332,14 +318,8 @@ export default function TenantSignup() {
             <p className="text-center text-xs text-muted-foreground">Next, we’ll help personalise your workspace.</p>
           </form>
 
-          <TrialPanel partnership={plans.partnership} bespoke={plans.bespoke} loading={!loaded} levels={levels} billing={billing} interval={interval} open={comparing}
-            onToggle={() => setComparing((open) => !open)} />
+          <TrialPanel partnership={plans.partnership} loading={!loaded} levels={levels} billing={billing} />
         </div>
-
-        {comparing && (
-          <PlanComparison ref={comparisonHeading} partnership={plans.partnership} bespoke={plans.bespoke} levels={levels} billing={billing} interval={interval}
-            onIntervalChange={setInterval} onHide={hideComparison} onContinue={() => scrollTo(formHeading.current)} />
-        )}
       </main>
   );
 }

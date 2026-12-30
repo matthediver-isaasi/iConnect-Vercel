@@ -1,8 +1,6 @@
-import { CalendarDays, CheckCircle2, ChevronDown, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
+import { CalendarDays, CheckCircle2, LayoutTemplate, MessageCircle, Sparkles, Users } from "lucide-react";
 import { WORKSHOP_PATH } from "@shared/launchWorkshop.js";
-import { money } from "@/components/packages/LevelCards";
 import { NEW_TAB, WORKSHOP_LABEL } from "@/components/landing/Partnership";
-import { trackSalesEvent } from "@/lib/salesEvents";
 
 // Each phrase is shown only if the trial plan, as set in platform admin, includes its feature.
 const BENEFITS = [
@@ -33,13 +31,9 @@ export function trialLimitText(billing) {
   return parts.length ? `The free trial is limited to ${parts.join(" and ")}.` : "";
 }
 
-/** Beside the signup form: what the trial offers and a short view of the plans. */
-export default function TrialPanel({ loading, levels, billing, interval, open, onToggle, partnership, bespoke }) {
+/** Beside the signup form: what the trial offers. */
+export default function TrialPanel({ loading, levels, billing, partnership }) {
   const limits = trialLimitText(billing);
-  // An email link leaves the page in place, and a new tab for it would stay blank.
-  const beside = bespoke && !/^mailto:/i.test(bespoke.ctaUrl);
-  // Four cards wrap to two by two on a phone.
-  const columns = bespoke ? { 2: "grid-cols-2", 4: "grid-cols-2 sm:grid-cols-4" }[levels.length + 1] ?? "grid-cols-3" : "grid-cols-3";
   return (
     <div className="overflow-hidden rounded-xl border bg-card" data-testid="panel-trial">
       {partnership && (
@@ -90,68 +84,6 @@ export default function TrialPanel({ loading, levels, billing, interval, open, o
         )}
       </div>
 
-      {/* Holds the plans' place so the card does not jump when they arrive. */}
-      {loading && (
-        <div className="border-t p-5 sm:p-6" role="status">
-          <span className="sr-only">Loading plans</span>
-          <Placeholder className="h-6 w-44" />
-          <Placeholder className="mt-2 h-4 w-64 max-w-full" />
-          <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-            {[0, 1, 2].map((key) => <Placeholder key={key} className="h-28" />)}
-          </div>
-          <Placeholder className="mt-4 h-9 w-full" />
-        </div>
-      )}
-
-      {levels.length > 0 && (
-        <div className="border-t p-5 sm:p-6">
-          <h2 className="text-lg font-bold">{billing ? "Plans after your trial" : "Plans"}</h2>
-          {billing && <p className="text-sm text-muted-foreground">Choose a subscription any time before your trial ends.</p>}
-          <ul className={`mt-4 grid gap-2 sm:gap-3 ${columns}`}>
-            {levels.map((level) => (
-              <li key={level.code} className="rounded-lg border p-3" data-testid={`summary-plan-${level.code}`}>
-                <p className="text-sm font-semibold">{level.name}</p>
-                {billing && level.prices?.[interval] && (
-                  <>
-                    <p className="mt-1 text-lg font-bold sm:text-2xl">{money(level.prices[interval], billing.currency)}</p>
-                    <p className="text-xs text-muted-foreground">per {interval} + VAT</p>
-                  </>
-                )}
-                <p className="mt-2 border-t pt-2 text-xs text-muted-foreground" data-testid={`summary-users-${level.code}`}>
-                  Users <span className="block font-semibold text-foreground">Unlimited</span>
-                </p>
-              </li>
-            ))}
-            {bespoke && (
-              <li className="flex min-w-0 flex-col break-words rounded-lg bg-[#2b1a33] p-3 text-white" data-testid="summary-bespoke">
-                <p className="text-sm font-semibold">{bespoke.name}</p>
-                <p className="mt-1 text-lg font-bold leading-tight">{bespoke.priceHeading}</p>
-                <a href={bespoke.ctaUrl} {...(beside && NEW_TAB)} className="mt-auto pt-2 text-xs font-semibold text-pink-300 underline"
-                  onClick={() => trackSalesEvent("bespoke_enquiry_click")} data-testid="link-bespoke-summary">
-                  {bespoke.ctaText}
-                  {beside && <span className="sr-only"> (opens in a new tab)</span>}
-                </a>
-              </li>
-            )}
-          </ul>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              {billing?.annualDiscount ? `Save ${billing.annualDiscount}% with annual billing.` : ""}
-            </p>
-            <button
-              type="button"
-              className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-semibold text-primary hover-elevate"
-              aria-expanded={open}
-              aria-controls="plan-comparison"
-              onClick={onToggle}
-              data-testid="button-compare-plans"
-            >
-              {open ? "Hide comparison" : "Compare plans"}
-              <ChevronDown className={`h-4 w-4 ${open ? "rotate-180" : ""}`} />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
