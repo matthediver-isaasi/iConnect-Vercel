@@ -43,7 +43,7 @@ export const MAX_PER_RUN = 200;
 
 const DEFAULT_QUANTITY = {
   membership_benefit: 6, membership_type: 3, organisation: 5, member: 8, web_page: 5,
-  news: 5, article: 3, resource: 4, event: 4,
+  resource_category: 3, news: 5, article: 3, resource: 4, event: 4,
   speaker: 4, sponsor: 4, conference: 1, conference_session: 6, registration: 0,
   course: 2, course_module: 3, lesson: 6, assessment: 2, assessment_question: 8, course_record: 0,
   member_group: 2, group_role: 8, discussion: 3, discussion_reply: 6,

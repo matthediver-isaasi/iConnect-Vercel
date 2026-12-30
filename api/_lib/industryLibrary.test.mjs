@@ -93,7 +93,8 @@ test('owner authoring works end to end for every content type', async () => {
   const member = await save('member', { firstName: 'Ada', lastName: 'Sample', organisation: org.library_key, membershipType: tier.library_key, photo: image.id });
   const page = await save('web_page', { pageType: 'about', slug: 'about-us', body: '<p onclick="x()">Hi<script>x()</script></p>' });
   assert.equal(page.content.body, '<p>Hi</p>');
-  await save('news', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3, author: member.library_key });
+  await save('resource_category', { subcategories: 'One\nTwo', appliesTo: 'all' });
+  await save('news', { subcategories: 'Two', summary: 's', body: '<p>b</p>', publishedDaysAgo: 3, author: member.library_key });
   await save('article', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3 });
   await save('resource', { description: 'd', resourceType: 'document', document: document.id, image: image.id });
   const speaker = await save('speaker', { biography: 'b', photo: image.id });

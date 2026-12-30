@@ -2,7 +2,7 @@
  * Prompts and output checks for library generation. Built from the content type
  * registry, so types added later are generated without changes here. Pure.
  */
-import { acceptsType, contentType, readItem } from '../../shared/industryContent.js';
+import { acceptsType, categoryOptions, contentType, readItem } from '../../shared/industryContent.js';
 import { GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, documentFields } from '../../shared/industryGeneration.js';
 
 const PLACEHOLDER_ASSET = '00000000-0000-4000-8000-000000000000';
@@ -35,7 +35,7 @@ function context({ industry, items, guidance }) {
   ].filter(Boolean).join('\n\n');
 }
 
-function fieldSpec(field, items, selfKey) {
+function fieldSpec(field, items, selfKey, type) {
   const required = field.required ? ', required'
     : field.requiredWhen ? `, required when ${field.requiredWhen[0]} is "${field.requiredWhen[1]}"` : '';
   const head = `- "${field.key}" (${field.label}${required}):${field.hint ? ` ${field.hint}` : ''}`;
@@ -49,6 +49,11 @@ function fieldSpec(field, items, selfKey) {
     const shape = field.kind === 'ref' ? 'one key' : 'an array of up to 4 keys';
     return `${head} ${shape} from this list\n    ${candidates.map(describe).join('\n    ')}`;
   }
+  if (field.optionsFrom) {
+    const options = categoryOptions(items, type);
+    return options.length ? `${head} one to three of these, one per line, copied exactly: ${options.join('; ')}` : `${head} omit (no categories yet)`;
+  }
+  if (field.lines) return `${head} three to six short names, one per line, at most ${field.max} characters in all`;
   return `${head} text of at most ${field.max} characters${field.pattern ? `; ${field.patternMessage}` : ''}`;
 }
 
@@ -59,7 +64,7 @@ export function itemPrompt({ industry, items, guidance, type, count, target = nu
   const definition = contentType(type);
   const documents = writeDocument && assetFields(type, 'document').length > 0;
   const fields = definition.fields.filter((f) => f.kind !== 'asset')
-    .map((f) => fieldSpec(f, items, target?.library_key)).join('\n');
+    .map((f) => fieldSpec(f, items, target?.library_key, type)).join('\n');
   const shape = [
     definition.titleFrom ? '' : '"title": string (at most 200 characters)',
     '"content": { fields below }',
@@ -137,6 +142,7 @@ export function readGenerated(raw, { type, existing, ownName, keep = null }) {
       continue;
     }
     let value = raw?.content?.[field.key];
+    if (field.lines && Array.isArray(value)) value = value.join('\n');
     if (field.kind === 'ref' || field.kind === 'refs') {
       if (keep?.content[field.key]?.length) value = keep.content[field.key];
       else {

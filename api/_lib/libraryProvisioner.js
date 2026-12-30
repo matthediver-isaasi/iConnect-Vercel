@@ -157,6 +157,7 @@ export async function createProvisionJob(db, tenantId, { industryCode, allowInac
   const tenant = must(await db.from('tenant').select('*').eq('id', tenantId).single());
   const role = must(await db.from('role').select('*').eq('tenant_id', tenantId).eq('is_default', true).limit(1));
   const groups = optional(await db.from('member_group').select('name').eq('tenant_id', tenantId).limit(1000));
+  const categories = optional(await db.from('resource_category').select('name').eq('tenant_id', tenantId).limit(1000));
   const pages = must(await db.from('i_edit_page').select('slug').eq('tenant_id', tenantId).limit(1000));
   // The sign-in identity, not tenant_user.id: projects compare it with the session,
   // and Sales accepts an active owner's identity (migration 202701240001).
@@ -172,6 +173,7 @@ export async function createProvisionJob(db, tenantId, { industryCode, allowInac
     context: await personalisation(db, tenant, library.industry, now),
     assets: library.assets,
     takenSlugs: (pages || []).map((page) => page.slug),
+    takenCategoryNames: (categories || []).map((category) => category.name),
     takenGroupNames: (groups || []).map((group) => group.name),
     maxMemberGroups: role?.[0]?.max_member_groups ?? null,
     publicUrl: (path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl,

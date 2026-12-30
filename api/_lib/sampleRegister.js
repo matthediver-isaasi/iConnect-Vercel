@@ -52,7 +52,7 @@ export const UNFLAGGED_SAMPLE_TABLES = new Set([
   'membership_tier_config', 'i_edit_page', 'news_post', 'booking',
   'speaker', 'event_sponsor', 'complex_event', 'complex_event_session_checkin', 'lms_course', 'member_group',
   'form', 'form_due_diligence_config', 'email_template', 'email_campaign', 'workflow', 'offline_award',
-  'external_writer', 'article_brief', 'job_posting', 'opportunity', 'project_board',
+  'external_writer', 'article_brief', 'resource_category', 'job_posting', 'opportunity', 'project_board',
 ]);
 
 /**

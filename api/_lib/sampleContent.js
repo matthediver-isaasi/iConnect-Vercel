@@ -98,6 +98,21 @@ export const SAMPLE_TYPES = {
     order: 30, ...SAMPLE_REFERENCES.resource, indexed: 'resource',
     editable: ['title', 'description', 'resource_type', 'target_url', 'image_url', 'status'],
   },
+  // Content is filed under a category by name, so no column links to it.
+  resource_category: {
+    order: 33, blocking: [['member_resource_category', 'resource_category_id']],
+    editable: ['name', 'description', 'subcategories', 'applies_to_content_types', 'is_active', 'excluded_role_ids', 'subcategory_excluded_role_ids'],
+    usedBy: async (db, row, skip, removing) => {
+      const names = new Set(row.subcategories || []);
+      for (const source of ['resource', 'blog_post', 'news_post']) {
+        const rows = await allRows(() => db.from(source).select('id, subcategories').eq('tenant_id', row.tenant_id).order('id'));
+        if (rows.some((item) => !removing.get(source)?.has(item.id) && item.subcategories?.some((name) => names.has(name)))) {
+          return 'content filed under it';
+        }
+      }
+      return null;
+    },
+  },
   member: {
     order: 40, ...SAMPLE_REFERENCES.member,
     listed: [['complex_event_ticket_class', 'selected_member_ids'], ['form_applicant_continuation', 'member_ids']],
@@ -512,7 +527,7 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
     const insides = new Map();
     for (const row of rows) {
       const listed = entry.get(`${table}:${row.id}`);
-      const also = await SAMPLE_TYPES[table].usedBy?.(db, row, skip);
+      const also = await SAMPLE_TYPES[table].usedBy?.(db, row, skip, removing);
       const inside = await inspectParts(db, SAMPLE_TYPES[table], row, entry, differs);
       const extra = [...(also ? [also] : []), ...[...inside.genuine].map(words)];
       const used = extra.length ? new Set([...(links.get(row.id) || []), ...extra]) : links.get(row.id);

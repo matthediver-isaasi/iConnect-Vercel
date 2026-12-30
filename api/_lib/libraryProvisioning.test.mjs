@@ -40,6 +40,7 @@ function item(key, type, title, content, extra = {}) {
 }
 
 const LIBRARY = () => [
+  item('lib-category-1', 'resource_category', 'Topic', { subcategories: 'Governance\nConduct\nResearch', appliesTo: 'all' }),
   item('lib-benefit-1', 'membership_benefit', 'Members’ journal', { description: 'A journal from Fictional Institute each quarter.' }),
   item('lib-type-full', 'membership_type', 'Full member', { description: 'For qualified {{members}} of {{organisation_name}}.', annualFee: 120, benefits: ['lib-benefit-1'] }),
   item('lib-type-corp', 'membership_type', 'Corporate', { description: 'For organisations.', appliesTo: 'organisation', annualFee: 900 }),
@@ -133,7 +134,7 @@ async function finish(tenantId) {
 }
 
 const TENANT_TABLES = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
-  'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', 'event', 'booking'];
+  'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', 'event', 'booking', 'resource_category'];
 const counts = () => Object.fromEntries(TENANT_TABLES.map((table) => [table, db.rows(table).length]));
 
 for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
@@ -156,7 +157,7 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
 
     assert.deepEqual(counts(), {
       preference_field: 2, membership_tier_config: 2, organization: 1, member: 4, organization_preference_value: 1,
-      member_preference_value: 3, resource: resources, news_post: 1, blog_post: 1, i_edit_page: 2, event: 2, booking: 4,
+      member_preference_value: 3, resource: resources, news_post: 1, blog_post: 1, i_edit_page: 2, event: 2, booking: 4, resource_category: 1,
     });
 
     const [organisation] = db.rows('organization');
@@ -233,6 +234,13 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
     for (const trace of ['lib-', '{{', 'Fictional Institute', INDUSTRY, IMAGE, DOCUMENT, 'library/', ...db.rows('industry_content_item').map((i) => i.id)]) {
       assert.ok(!data.includes(trace), `tenant data contains ${trace}`);
     }
+    // Everything filed: by the author's choice, or else by the closest one.
+    const [topic] = db.rows('resource_category');
+    assert.deepEqual(topic.applies_to_content_types, ['Resources', 'Articles', 'News']);
+    for (const table of ['resource', 'news_post', 'blog_post']) {
+      assert.ok(db.rows(table).every((row) => row.subcategories.length === 1 && topic.subcategories.includes(row.subcategories[0])), table);
+    }
+    assert.equal(named('resource', 'Code of conduct').subcategories[0], 'Conduct');
     assert.equal(db.rows('tenant')[0].storage_used_bytes, 'image-bytes'.length + 'pdf'.length);
     assert.deepEqual((await loadJob(db, tenantId)).operations, []);
 
@@ -273,9 +281,21 @@ test('genuine use keeps the sample records it depends on', async () => {
   const { kept } = await removeSampleContent(tenantId, { db });
   // The kept story's author stays, so their organisation, its type and its logo stay too.
   assert.deepEqual(kept.map((k) => k.type).sort(), ['file', 'member', 'membership_tier_config', 'membership_tier_config',
-    'news_post', 'organization', 'preference_field', 'preference_field']);
+    'news_post', 'organization', 'preference_field', 'preference_field', 'resource_category']);
   // The member who wrote the kept story stays, with the profile value setup gave them.
   assert.equal(db.rows('member_preference_value').length, 2);
+});
+
+test('a category the organisation has started using is kept, and names never collide', async () => {
+  const tenantId = world();
+  db.rows('resource_category').push({ id: 'own', tenant_id: tenantId, name: 'Topic', subcategories: ['Our own'] });
+  await createProvisionJob(db, tenantId, { industryCode: 'learned_society', now: NOW });
+  await finish(tenantId);
+  const seeded = db.rows('resource_category')[1];
+  assert.equal(seeded.name, 'Topic (2)');
+  db.rows('resource').push({ id: 'real', tenant_id: tenantId, title: 'Ours', subcategories: [seeded.subcategories[0]] });
+  const { kept } = await removeSampleContent(tenantId, { db });
+  assert.equal(kept.find((k) => k.type === 'resource_category')?.reason, 'in use by your workspace data (content filed under it)');
 });
 
 test('genuine use of a conference, course or group keeps it whole, with what it needs', async () => {

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { addDays, format, parseISO } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { enGB } from 'date-fns/locale';
-import { acceptsType, contentType, planBlock } from '../../shared/industryContent.js';
+import { CATEGORY_USE, acceptsType, contentType, planBlock, textLines } from '../../shared/industryContent.js';
 import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
 import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
@@ -179,7 +179,7 @@ function pageDesign({ headline, subheadline, image, body }) {
  * @param publicUrl (path) => the address a copied file will have
  */
 export function buildOperations(selection, {
-  tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], maxMemberGroups = null,
+  tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], takenCategoryNames = [], maxMemberGroups = null,
   adminId = null, stages = [],
 }) {
   const items = [...selection.eligible.values()].map((item) => personaliseContent(item, context));
@@ -285,6 +285,39 @@ export function buildOperations(selection, {
     add(table, { id: id(table, ownerId), [`${scope}_id`]: ownerId, field_id: fieldId, value }, { label: value });
   }
 
+  const categoryNames = new Set(takenCategoryNames.map((name) => String(name).toLowerCase()));
+  const choiceNames = new Set();
+  const categories = of('resource_category').map((item, index) => {
+    const name = unique(categoryNames, item.title, (n) => ` (${n})`);
+    // Content is filed by these names alone, so each may appear only once.
+    const options = textLines(item.content.subcategories)
+      .filter((option) => !choiceNames.has(option.toLowerCase()) && choiceNames.add(option.toLowerCase()));
+    const applies = Object.values(CATEGORY_USE).filter((use) => ['all', use].includes(item.content.appliesTo));
+    add('resource_category', {
+      id: id('resource_category', item.key), tenant_id: tenantId, name, description: item.content.description || null,
+      subcategories: options, display_order: index, is_active: true,
+      applies_to_content_types: applies.map((use) => use.charAt(0).toUpperCase() + use.slice(1)),
+    }, { label: item.title });
+    return { name, options, applies };
+  });
+  const words = (text) => new Set(String(text || '').toLowerCase().match(/\p{L}{4,}/gu) || []);
+  /** What was chosen for an item, else the closest choice from each category that fits it. */
+  const filedUnder = (item) => {
+    const own = categories.filter((category) => category.options.length && category.applies.includes(CATEGORY_USE[item.type]));
+    const wanted = new Set(textLines(item.content.subcategories).map((line) => line.toLowerCase()));
+    const chosen = own.flatMap((category) => category.options.filter((option) => wanted.has(option.toLowerCase())));
+    if (chosen.length) return { subcategories: chosen };
+    if (!own.length) return {};
+    const text = words(`${item.title} ${item.content.summary || item.content.description || ''}`);
+    return {
+      subcategories: own.map(({ name, options }) => {
+        const scores = options.map((option) => [...words(option)].filter((word) => text.has(word)).length);
+        const best = Math.max(...scores);
+        return options[best ? scores.indexOf(best) : number(`${item.key}:${name}`) % options.length];
+      }),
+    };
+  };
+
   const authorOf = (content) => (has('member', content.author) ? members.get(content.author) : null);
   for (const item of of('resource')) {
     const { content } = item;
@@ -294,6 +327,7 @@ export function buildOperations(selection, {
       resource_type: document ? 'download' : 'external_link', target_url: document ? document.url : content.url,
       image_url: urlOf(content.image), status: 'active', is_public: false, open_in_new_tab: true, is_sample: true,
       release_date: at(-14, '09:00').toISOString(), author_name: context.organisationName,
+      ...filedUnder(item),
     }, { label: item.title, requires: document?.path });
   }
   for (const [type, table] of [['news', 'news_post'], ['article', 'blog_post']]) {
@@ -305,7 +339,7 @@ export function buildOperations(selection, {
         id: id(table, item.key), tenant_id: tenantId, title: item.title, slug: unique(slugs, slugify(item.title)),
         summary: content.summary, content: content.body, feature_image_url: urlOf(content.image),
         status: 'published', published_date: at(-Number(content.publishedDaysAgo ?? 7), '09:00').toISOString(),
-        author_id: author?.id || null,
+        author_id: author?.id || null, ...filedUnder(item),
         ...(table === 'news_post'
           ? { author_name: author ? `${author.first_name} ${author.last_name}` : context.organisationName }
           : { is_sample: true }),
@@ -400,7 +434,7 @@ export function buildOperations(selection, {
   });
 
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
-    'member_preference_value', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES, ...MODULE_ORDER];
+    'member_preference_value', 'resource_category', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES, ...MODULE_ORDER];
   rows.sort((a, b) => ORDER.indexOf(a.table) - ORDER.indexOf(b.table));
 
   const summary = {};

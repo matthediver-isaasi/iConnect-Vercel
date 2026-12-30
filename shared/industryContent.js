@@ -42,12 +42,24 @@ const startsInDays = () => whole('startsInDays', 'Starts (days after setup; nega
 const eventFormat = () => choice('format', 'Format', [['online', 'Online'], ['in_person', 'In person']], { required: true, initial: 'online' });
 const location = () => text('location', 'Location', { requiredWhen: ['format', 'in_person'] });
 
+const categories = () => long('subcategories', 'Categories (one per line)', {
+  lines: true, optionsFrom: 'resource_category', hint: 'Use names listed in the Category items. Left blank, one is chosen from each category when content is copied.',
+});
+/** Which kind of content each type is, as a category's "used for" knows it. */
+export const CATEGORY_USE = { resource: 'resources', article: 'articles', news: 'news' };
+export const textLines = (value) => String(value || '').split('\n').map((line) => line.trim()).filter(Boolean);
+/** The category names that content of `typeKey` can be filed under. */
+export const categoryOptions = (items, typeKey) => items
+  .filter((i) => i.type === 'resource_category' && ['all', CATEGORY_USE[typeKey]].includes(i.content?.appliesTo))
+  .flatMap((i) => textLines(i.content.subcategories));
+
 const article = () => [
   long('summary', 'Summary', { required: true, max: 500 }),
   rich('body', 'Body', { required: true }),
   image(),
   whole('publishedDaysAgo', 'Published (days before setup)', 0, 730, { required: true, initial: 7 }),
   ref('author', 'Author', 'member'),
+  categories(),
   related(),
 ];
 
@@ -88,6 +100,11 @@ export const CONTENT_TYPES = [
     image(),
     related(),
   ]),
+  type('resource_category', 'Category', 'Categories', 'website_cms', 'news-resources-blogs', [
+    long('description', 'Description'),
+    long('subcategories', 'Choices in this category (one per line)', { required: true, lines: true, hint: 'For example, for a category called Topic: Governance, Training, Research.' }),
+    choice('appliesTo', 'Used for', [['all', 'Resources, articles and news'], ['resources', 'Resources'], ['articles', 'Articles'], ['news', 'News']], { required: true, initial: 'all' }),
+  ]),
   type('news', 'News item', 'News', 'website_cms', 'news-resources-blogs', article()),
   type('article', 'Article', 'Articles', 'website_cms', 'news-resources-blogs', article()),
   type('resource', 'Resource', 'Resources', 'website_cms', 'news-resources-blogs', [
@@ -96,6 +113,7 @@ export const CONTENT_TYPES = [
     { key: 'document', label: 'Document', kind: 'asset', assetKind: 'document', requiredWhen: ['resourceType', 'document'] },
     text('url', 'Link address', { max: 500, requiredWhen: ['resourceType', 'external_link'], pattern: /^https:\/\/\S+$/, patternMessage: 'must start with https://' }),
     image(),
+    categories(),
     related(),
   ]),
   type('event', 'Event', 'Events', 'events', 'standard-events', [
@@ -234,8 +252,7 @@ export const acceptsType = (field, type) => !field.refType || [field.refType].fl
 
 /** The content types an item of this type may refer to. */
 export const typeDependencies = (key) => [...new Set((contentType(key)?.fields || [])
-  .filter((f) => (f.kind === 'ref' || f.kind === 'refs') && f.refType)
-  .flatMap((f) => f.refType))];
+  .flatMap((f) => f.optionsFrom || ((f.kind === 'ref' || f.kind === 'refs') && f.refType) || []))];
 
 export const LIBRARY_KEY = /^[a-z0-9_-]{3,80}$/;
 export const ITEM_STATUSES = ['active', 'inactive'];
@@ -360,6 +377,11 @@ export function preflight(items, { assetIds, plan = null } = {}) {
         if (value && !assets.has(value)) add(field, 'The uploaded file is missing');
         else if (!value && isRequired(field, item.content || {})) add(field, 'A file is required');
         continue;
+      }
+      if (field.optionsFrom) {
+        const options = new Set(categoryOptions(items, item.type).map((o) => o.toLowerCase()));
+        textLines(value).filter((line) => !options.has(line.toLowerCase()))
+          .forEach((line) => add(field, `“${line}” is not listed in any category used here`));
       }
       if (field.kind !== 'ref' && field.kind !== 'refs') continue;
       if (isEmpty(value)) {
