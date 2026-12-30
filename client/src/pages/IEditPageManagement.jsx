@@ -193,6 +193,11 @@ function DocPreviewStage({ design }) {
   );
 }
 
+// Columns follow the width of the card area, not the window: the portal menu and
+// folder sidebar take a large share of laptop screens.
+const PAGE_CARD_GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-6";
+
 export default function IEditPageManagementPage() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
@@ -1521,7 +1526,7 @@ export default function IEditPageManagementPage() {
                 </div>
               )}
               {isLoading ? (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className={PAGE_CARD_GRID}>
                   {Array(6).fill(0).map((_, i) => (
                     <Card key={i} className="animate-pulse border-slate-200">
                       <CardHeader>
@@ -1589,7 +1594,7 @@ export default function IEditPageManagementPage() {
                   ))}
                 </div>
               ) : (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className={PAGE_CARD_GRID}>
                   {filteredPages.map((page) => (
                     <PageManagerItem
                       key={page.id}

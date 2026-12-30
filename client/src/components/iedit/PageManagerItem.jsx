@@ -304,7 +304,7 @@ export default function PageManagerItem({
 
   const lastEditedNode = (
     <div
-      className="text-xs text-slate-500"
+      className="text-xs text-slate-500 break-words"
       data-testid={`text-last-edited-${page.id}`}
     >
       {meta?.savedByName ? (
@@ -350,7 +350,7 @@ export default function PageManagerItem({
       onClick={() => onTogglePin(page)}
       disabled={pinPending}
       title={isPinned ? "Unpin" : "Pin to top"}
-      className={isPinned ? "text-blue-600" : ""}
+      className={`${viewMode === "grid" ? "h-8 w-8" : ""} ${isPinned ? "text-blue-600" : ""}`}
       data-testid={`button-toggle-pin-${page.id}`}
     >
       {isPinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
@@ -502,7 +502,7 @@ export default function PageManagerItem({
     <Card
       ref={setNodeRef}
       style={style}
-      className={`hover:shadow-lg transition-shadow ${
+      className={`min-w-0 hover:shadow-lg transition-shadow ${
         selected
           ? "border-blue-400 ring-1 ring-blue-400"
           : failingAudit
@@ -511,34 +511,34 @@ export default function PageManagerItem({
       }`}
       data-testid={`card-page-${page.id}`}
     >
-      <CardHeader>
-        <div className="flex items-start justify-between mb-2 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            {selectCheckbox}
-            {dragHandle}
-            {isPinned && (
-              <Pin className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
-            )}
-            <CardTitle className="text-lg break-words min-w-0" data-testid={`text-page-title-${page.id}`}>
-              {page.title}
-            </CardTitle>
+      <CardHeader className="p-5">
+        <div className="flex items-center gap-2 mb-2">
+          {selectCheckbox}
+          {dragHandle}
+          {isPinned && (
+            <Pin className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+          )}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {isHome && (
               <Badge className="bg-blue-100 text-blue-700 border-blue-300">
                 <Home className="w-3 h-3 mr-1" />
                 Home
               </Badge>
             )}
+            <Badge className={getStatusBadge(page.status)}>{page.status}</Badge>
           </div>
-          <Badge className={getStatusBadge(page.status)}>{page.status}</Badge>
         </div>
+        <CardTitle className="text-lg leading-snug break-words" data-testid={`text-page-title-${page.id}`}>
+          {page.title}
+        </CardTitle>
         {page.description && (
-          <p className="text-sm text-slate-600 line-clamp-2">
+          <p className="text-sm text-slate-600 line-clamp-2 break-words">
             {page.description}
           </p>
         )}
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="text-sm">
+      <CardContent className="space-y-4 p-5 pt-0">
+        <div className="text-sm break-words">
           <span className="text-slate-500">Slug:</span>
           <span className="ml-2 font-mono text-slate-700">/{page.slug}</span>
           {pageHasUrlConflict(page, homePageSlug) && (
@@ -600,7 +600,7 @@ export default function PageManagerItem({
           </div>
         )}
 
-        <div className="flex gap-2 pt-2 border-t border-slate-200 flex-wrap">
+        <div className="flex gap-1.5 pt-2 border-t border-slate-200 flex-wrap">
           <Button
             variant="outline"
             size="sm"
@@ -617,6 +617,7 @@ export default function PageManagerItem({
             <Button
               variant="outline"
               size="icon"
+              className="h-8 w-8"
               onClick={() => onOpenPublic(page)}
               title="View Published Page"
             >
@@ -627,6 +628,7 @@ export default function PageManagerItem({
             <Button
               variant="outline"
               size="icon"
+              className="h-8 w-8"
               onClick={() => onRename(page)}
               title={
                 isLogin
@@ -642,6 +644,7 @@ export default function PageManagerItem({
             <Button
               variant="outline"
               size="icon"
+              className="h-8 w-8"
               onClick={() => onDuplicate(page)}
               disabled={duplicatePending}
               title="Duplicate Page"
@@ -655,7 +658,7 @@ export default function PageManagerItem({
               variant="outline"
               size="icon"
               onClick={() => onDelete(page)}
-              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50"
               title="Delete Page"
               data-testid={`button-delete-page-${page.id}`}
             >
@@ -674,12 +677,17 @@ export default function PageManagerItem({
               ? "text-warning hover:text-warning hover:bg-warning/10"
               : "text-green-600 hover:text-green-700 hover:bg-green-50"
           }`}
+          title={
+            page.status === "published" ? undefined : `Publish to /${page.slug}`
+          }
           data-testid={`button-toggle-publish-${page.id}`}
         >
           <Zap className="w-3 h-3 mr-1" />
-          {page.status === "published"
-            ? "Unpublish Page"
-            : `Publish to /${page.slug}`}
+          <span className="min-w-0 truncate">
+            {page.status === "published"
+              ? "Unpublish Page"
+              : `Publish to /${page.slug}`}
+          </span>
         </Button>
 
         {page.status === "published" && page.layout_type === "public" && (
@@ -702,7 +710,7 @@ export default function PageManagerItem({
 
         {page.status === "published" && (
           <div
-            className="text-xs text-green-600 bg-green-50 rounded px-2 py-1 text-center"
+            className="text-xs text-green-600 bg-green-50 rounded px-2 py-1 text-center break-words"
             data-testid={`text-live-url-${page.id}`}
           >
             Live at:{" "}
