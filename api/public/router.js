@@ -2,6 +2,7 @@
 // Source directory: api/_routes/public/
 import { createDomainRouter, matchRouteTable, resolveDomainSegments } from '../_lib/domainRouter.js';
 import h0 from '../_routes/public/address-lookup.js';
+import aireSupport from '../_routes/public/aire-support.js';
 import h1 from '../_routes/public/ai-help-persona.js';
 import h2 from '../_routes/public/alternative-signer/submit.js';
 import h3 from '../_routes/public/alternative-signer/validate.js';
@@ -144,6 +145,7 @@ import h139 from '../_routes/public/wall-of-fame.js';
 
 export const routes = [
   { pattern: [{"static":"address-lookup"}], handler: h0 },
+  { pattern: [{"static":"aire-support"}], handler: aireSupport },
   { pattern: [{"static":"ai-help-persona"}], handler: h1 },
   { pattern: [{"static":"alternative-signer"},{"static":"submit"}], handler: h2 },
   { pattern: [{"static":"alternative-signer"},{"static":"validate"}], handler: h3 },

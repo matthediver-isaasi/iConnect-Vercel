@@ -263,6 +263,7 @@ export const RESERVED_MEMBER_SLUGS = new Set([
   'iconnect',
   'yourmembership-alternative',
   'case-studies',
+  'aire',
   'aespmemberdemo',
   'complimentarymembershipreport',
   'mobilenavigationmanagement',

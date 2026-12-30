@@ -6,6 +6,7 @@ import {
   YM_AVAILABILITY, YM_BANNER, YM_CAPABILITIES, YM_CONNECTED, YM_DESCRIPTION, YM_ENGAGEMENT, YM_EXPERIENCE, YM_HEADING,
   YM_INDEPENDENCE, YM_INTRO, YM_PATH, YM_SHORT_PATH, YM_STEPS, YM_TITLE,
 } from '../../shared/ymMigration.js';
+import { AIRE_FAQS, AIRE_MEMBERSHIP_HELP, AIRE_SUPPORT_DESCRIPTION, AIRE_SUPPORT_INTRO, AIRE_SUPPORT_PATH, AIRE_SUPPORT_TITLE, AIRE_TECHNICAL_HELP } from '../../shared/aireSupport.js';
 import { AIRE, AUDIENCES, faqs, partnershipFaqs, HERO_TEXT, FUNCTIONS, PLATFORM_HEADING, SALES_DESCRIPTION, SALES_TITLE, STEPS } from '../../shared/salesSite.js';
 
 const HOSTS = new Set(['iconn.app', 'www.iconn.app']);
@@ -58,6 +59,17 @@ export function caseStudyPageHtml(studies, slug, storyHtml = () => '') {
     ...[['The challenge', study.challenge], ['The change', study.change], ['The impact', study.impact]].filter(([, x]) => x).map(([t, x]) => block('h2', t) + block('p', x)),
     ...study.stats.map((s) => block('p', `${s.value} ${s.label}`)),
     storyHtml(study.storyHtml),
+  ]);
+}
+
+export const isAireSupportRequest = (req) => requestPath(req)?.replace(/\/$/, '') === AIRE_SUPPORT_PATH;
+
+export function aireSupportPageHtml() {
+  return page({ title: AIRE_SUPPORT_TITLE, description: AIRE_SUPPORT_DESCRIPTION, url: `${SALES_ORIGIN}${AIRE_SUPPORT_PATH}` }, [
+    block('h1', 'iConnect Aire Support'), block('p', AIRE_SUPPORT_INTRO),
+    block('h2', 'Membership and account support'), ...AIRE_MEMBERSHIP_HELP.map((line) => block('p', line)),
+    block('h2', 'Technical support'), block('p', AIRE_TECHNICAL_HELP),
+    block('h2', 'Frequently asked questions'), ...AIRE_FAQS.map((f) => block('h3', f.q) + block('p', f.a)),
   ]);
 }
 

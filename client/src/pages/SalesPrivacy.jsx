@@ -39,13 +39,14 @@ export default function SalesPrivacy() {
 
         <Section id="who" title="Who we are">
           <p>iConnect is provided by isaasi, registered in the United Kingdom under company number 16286861. isaasi is the controller of the personal information described here. You can contact us at {email} or on +44 (0) 20 4572 4258.</p>
-          <p>This policy covers our website, enquiries, workshop requests and signing up for a trial. Organisations that use iConnect decide what information they hold about their own members and visitors, and we process it on their instructions. If your question is about an organisation&rsquo;s member portal or website, please contact that organisation.</p>
+          <p>This policy covers our website, enquiries, iConnect Aire support requests, workshop requests and signing up for a trial. Organisations that use iConnect decide what information they hold about their own members and visitors, and we process it on their instructions. If your question is about an organisation&rsquo;s member portal or website, please contact that organisation.</p>
         </Section>
 
         <Section id="collect" title="What we collect">
           <List items={[
             ["Enquiries and demo requests", "your name, job title, email address, telephone number, organisation, website, membership size, current system, renewal date and anything you write to us, as far as you give them."],
             ["Launch workshop requests", "your contact and organisation details, the dates you ask for and your acceptance of the workshop terms."],
+            ["iConnect Aire support requests", "your name, email address, membership organisation, device type, app version, your description of the problem and any screenshot you attach. They are emailed to our team, and some request details are held briefly to limit abuse."],
             ["Trial signup", "your name, email address, organisation name, chosen web address and password (stored only in scrambled form), with your IP address and browser details."],
             ["Customer accounts", "billing contact and subscription details. Card details go directly to our payment provider and are not stored by us."],
             ["Technical information", "information your browser sends when you visit, such as IP address and browser type, used to run and protect the website. Some forms keep a scrambled form of your IP address to limit abuse."],

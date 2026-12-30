@@ -50,6 +50,8 @@ app.use('/api/badge-templates', express.json({ limit: '3mb' }));
 // XLSX uploads are base64 JSON; signed reviewed plans use the same bounded route.
 app.use('/api/article-briefs/publication-import', express.json({ limit: '2mb' }));
 app.use('/api/public/cookie-consent', express.json({ limit: '4kb' }));
+// A support screenshot arrives as base64 JSON (3 MB decoded).
+app.use('/api/public/aire-support', express.json({ limit: '4.5mb' }));
 app.use(express.json({
   verify: (req, _res, buf) => {
     req.rawBody = buf;

@@ -14,7 +14,7 @@ import {
 } from '../../../shared/eventTiming.js';
 import { resolvePageTenant } from '../../_lib/pageTenantResolver.js';
 import { loadPublishedStudies } from '../../_lib/caseStudies.js';
-import { caseStudyPageHtml, caseStudyRequest, isMigrationPageRequest, isSalesPageRequest, migrationPageHtml, salesPageHtml } from '../../_lib/salesPrerender.js';
+import { aireSupportPageHtml, isAireSupportRequest, caseStudyPageHtml, caseStudyRequest, isMigrationPageRequest, isSalesPageRequest, migrationPageHtml, salesPageHtml } from '../../_lib/salesPrerender.js';
 import { loadPublicPartnership } from '../../_lib/launchPartnership.js';
 import { loadPublicBespoke } from '../../_lib/bespoke.js';
 import { getArticleUrlConfig } from '../../_lib/articleUrlPaths.js';
@@ -1448,6 +1448,10 @@ return async function handler(req, res) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       const html = caseStudyPageHtml(await loadPublishedStudies(supabase), caseStudyRequest(req), crawlerRichText);
       return html ? res.status(200).send(html) : res.status(404).send('<html><body>Not found</body></html>');
+    }
+    if (!tenant && isAireSupportRequest(req)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(aireSupportPageHtml());
     }
     if (!tenant && isMigrationPageRequest(req)) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
