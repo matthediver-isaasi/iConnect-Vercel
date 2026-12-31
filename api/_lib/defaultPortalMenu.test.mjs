@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADMIN_MENU_PERMISSIONS, DEFAULT_PORTAL_MENU, buildDefaultPortalMenu } from '../../shared/defaultPortalMenu.js';
+import { ADMIN_MENU_PERMISSIONS, DEFAULT_PORTAL_MENU, NAV_SUBHEADINGS, NAV_V2, buildDefaultPortalMenu } from '../../shared/defaultPortalMenu.js';
 import { isRetiredDestination } from '../../shared/portalMenuLinks.js';
 import { isResourceExcluded } from '../../client/src/lib/roleVisibility.ts';
 
@@ -19,9 +19,9 @@ test('rows carry the workspace, their section and their place', () => {
   for (const row of rows.flatMap((entry) => [entry, ...entry.children])) {
     for (const column of ['title', 'icon', 'feature_id', 'section']) assert.ok(row[column], `${row.title}: ${column}`);
   }
-  const learning = rows.find((row) => row.section === 'admin' && row.title === 'Learning');
+  const learning = rows.find((row) => row.section === 'admin' && row.title === 'Learning & CPD');
   assert.deepEqual(learning.children.map((row) => row.url),
-    ['learning/overview', 'learning/courses', 'learning/learners', 'learning/settings', 'CPDCertificateTemplates']);
+    ['learning/overview', 'learning/courses', 'learning/learners', 'CPDCertificateTemplates', 'learning/settings']);
 });
 
 test('every feature with sample content has a menu link', () => {
@@ -46,4 +46,18 @@ test('members see the member links and none of the administrator links', () => {
   assert.match(provisioning, /\.\.\.ADMIN_MENU_PERMISSIONS/);
   // The database denies this on every new role, so the administrator's is given back.
   assert.match(provisioning, /filter\(key => key !== 'events\.announcements'\)/);
+});
+
+test('the menu holds every link once, in the proposed groups, with subheadings', () => {
+  const pages = (section) => links(section).map((item) => item.url);
+  assert.equal(pages('user').length, 23); // Home plus 22; waiting lists are added by the app.
+  assert.equal(pages('admin').length, 82);
+  const all = [...pages('user'), ...pages('admin')];
+  assert.equal(new Set([...pages('user')]).size, 23);
+  assert.equal(new Set(pages('admin')).size, 82);
+  assert.ok(all.every(Boolean));
+  const groups = buildDefaultPortalMenu('w').filter((row) => row.children.length);
+  assert.ok(groups.every((row) => row.feature_id.startsWith(NAV_V2)));
+  assert.equal(new Set(groups.map((row) => row.feature_id)).size, groups.length);
+  assert.equal(NAV_SUBHEADINGS['nav.v2.admin-events'].eventannouncements, 'Delivery');
 });

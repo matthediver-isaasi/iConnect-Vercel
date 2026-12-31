@@ -4,162 +4,228 @@
  * plan or a person's role does not allow, so it lists every feature.
  *
  * A link is [title, page or path, permission]; a group is
- * [title, icon, permission, links].
+ * [title, icon, key, sections].
  */
+
+/**
+ * Marks this layout. A menu with a top-level row whose feature id starts with it
+ * gets the Member/Admin switch, subheadings and page finder; other menus don't.
+ */
+export const NAV_V2 = 'nav.v2.';
 const link = (title, url, featureId, icon = null) => ({ title, url, featureId, icon });
-const group = (title, icon, featureId, links) => ({ title, url: '', icon, featureId, links });
+/**
+ * A group's `sections` are [subheading or null, links]. The database keeps one
+ * level of links, so subheadings are shown from NAV_SUBHEADINGS, not stored.
+ */
+const group = (title, icon, key, sections) => ({
+  title, url: '', icon, featureId: `${NAV_V2}${key}`,
+  links: sections.flatMap(([heading, links]) => links.map((item) => ({ ...item, heading }))),
+});
 
 const MEMBER = [
-  link('My Profile', 'About-me', 'user.about-me', 'AtSign'),
-  link('My Organisation', 'MyOrganisation', 'page_user_MyOrganisation', 'Building'),
-  group('Finance', 'Wallet', 'page_user_Finance', [
-    link('Balances', 'Balances', 'commerce.balances'),
-    link('Bookings', 'Bookings', 'commerce.bookings'),
-    link('Transactions', 'History', 'commerce.history'),
+  link('Home', 'Dashboard', 'nav.v2.home', 'Home'),
+  group('Events', 'Calendar', 'events', [
+    [null, [
+      link('Browse events', 'Events', 'events.browse-events'),
+      link('My tickets', 'MyTickets', 'events.my-tickets'),
+    ]],
   ]),
-  group('Learning', 'GraduationCap', 'page_user_Learning', [
-    link('Course Catalogue', 'courses', 'learning.catalogue'),
-    link('My Learning', 'my-learning', 'learning.my-learning'),
-    link('My CPD points', 'cpdpoints', 'cpd.member_cpd'),
+  group('Learning & CPD', 'GraduationCap', 'learning', [
+    [null, [
+      link('Course catalogue', 'courses', 'learning.catalogue'),
+      link('My learning', 'my-learning', 'learning.my-learning'),
+      link('My CPD points', 'cpdpoints', 'cpd.member_cpd'),
+    ]],
   ]),
-  link('My Groups', 'MemberGroups', 'membership.member-group-access', 'Users'),
-  group('Jobs', 'Briefcase', 'page_user_Jobs', [
-    link('Job Board', 'JobBoard', 'jobs.job-board'),
-    link('My Job Postings', 'MyJobPostings', 'page_user_MyJobPostings'),
+  group('Community', 'Users', 'community', [
+    [null, [
+      link('My groups', 'MemberGroups', 'membership.member-group-access'),
+      link('Member directory', 'MemberDirectory', 'page_user_MemberDirectory'),
+      link('Organisation directory', 'OrganisationDirectory', 'page_user_OrganisationDirectory'),
+    ]],
   ]),
-  link('Volunteering', 'VolunteerBoard', 'jobs.volunteer-board', 'Heart'),
-  group('Team', 'Users', 'page_user_Team', [
-    link('My Team', 'Team', 'membership.team'),
-    link('Engagement', 'TeamEngagementReport', 'membership.team-engagement'),
+  group('News & resources', 'Newspaper', 'news', [
+    [null, [
+      link('News', 'News', 'content.news'),
+      link('Blogs', 'Articles', 'page_user_Articles'),
+      link('Resources', 'Resources', 'page_user_Resources'),
+    ]],
   ]),
-  group('Events', 'Calendar', 'page_user_Events', [
-    link('Browse', 'Events', 'events.browse-events'),
-    link('My tickets', 'MyTickets', 'events.my-tickets'),
+  group('Careers & volunteering', 'Briefcase', 'careers', [
+    [null, [
+      link('Job board', 'JobBoard', 'jobs.job-board'),
+      link('My job postings', 'MyJobPostings', 'page_user_MyJobPostings'),
+      link('Volunteering', 'VolunteerBoard', 'jobs.volunteer-board'),
+    ]],
   ]),
-  link('News', 'News', 'content.news', 'Newspaper'),
-  link('Blogs', 'Articles', 'page_user_Articles', 'PenLine'),
-  link('Resources', 'Resources', 'page_user_Resources', 'FolderTree'),
-  group('Directories', 'List', 'page_user_Directories', [
-    link('Organisation Directory', 'OrganisationDirectory', 'page_user_OrganisationDirectory'),
-    link('Member Directory', 'MemberDirectory', 'page_user_MemberDirectory'),
+  group('My account', 'AtSign', 'account', [
+    ['Profile & organisation', [
+      link('My profile', 'About-me', 'user.about-me'),
+      link('My organisation', 'MyOrganisation', 'page_user_MyOrganisation'),
+      link('My team', 'Team', 'membership.team'),
+      link('Team engagement', 'TeamEngagementReport', 'membership.team-engagement'),
+    ]],
+    ['Finance', [
+      link('Balances', 'Balances', 'commerce.balances'),
+      link('Bookings', 'Bookings', 'commerce.bookings'),
+      link('Transactions', 'History', 'commerce.history'),
+    ]],
   ]),
   link('Support', 'Support', 'page_user_Support', 'HelpCircle'),
 ];
 
 const ADMIN = [
-  group('CRM', 'Database', 'page_admin_CRM', [
-    link('Organisations', 'organisations', 'crm.organisations'),
-    link('Members', 'members', 'crm.members'),
+  group('People & membership', 'UserCheck', 'people', [
+    ['Records', [
+      link('Members', 'members', 'crm.members'),
+      link('Organisations', 'organisations', 'crm.organisations'),
+    ]],
+    ['Membership', [
+      link('Membership tiers', 'MembershipTierManagement', 'commerce.membership-setup'),
+      link('Membership settings', 'MembershipSettings', 'commerce.membership-settings'),
+    ]],
+    ['Profiles & teams', [
+      link('Profile page settings', 'PreferenceSettings', 'admin.preference-settings'),
+      link('Member fields', 'MemberPreferences', 'membership.member-field-permissions'),
+      link('Organisation fields', 'OrganisationPreferences', 'organisation.field-permissions'),
+      link('Team settings', 'TeamSettings', 'system.team-settings'),
+      link('Member handles', 'MemberHandleManagement', 'page_admin_MemberHandleManagement'),
+    ]],
+    ['Directories', [
+      link('Member directory settings', 'MemberDirectorySettings', 'page_admin_MemberDirectorySettings'),
+      link('Organisation directory settings', 'OrganisationDirectorySettings', 'membership.organisation-directory-settings'),
+      link('Dynamic directories', 'DynamicDirectoryManagement', 'admin.dynamic-directories'),
+    ]],
   ]),
-  group('Membership', 'UserCheck', 'page_admin_Membership', [
-    link('Membership Tiers', 'MembershipTierManagement', 'commerce.membership-setup'),
-    link('Membership Settings', 'MembershipSettings', 'commerce.membership-settings'),
+  group('Events', 'Calendar', 'admin-events', [
+    ['Delivery', [
+      link('Speakers', 'SpeakerManagement', 'events.speakers'),
+      link('Sponsors', 'SponsorManagement', 'events.sponsors'),
+      link('Registration report', 'EventRegistrationReport', 'events.event-report'),
+      link('Event check-in', 'EventCheckInDashboard', 'events.event-checkin'),
+      link('Event messaging', 'EventsMessaging', 'events.event-checkin'),
+      link('Event announcements', 'EventAnnouncements', 'events.announcements'),
+    ]],
+    ['Setup', [
+      link('Zoom management', 'ZoomWebinarProvisioning', 'events.zoom-webinars'),
+      link('Event settings', 'EventSettings', 'events.event-settings'),
+    ]],
   ]),
-  group('Settings', 'Settings', 'page_admin_Settings', [
-    link('About Me page', 'PreferenceSettings', 'admin.preference-settings'),
-    link('Organisation Fields', 'OrganisationPreferences', 'organisation.field-permissions'),
-    link('Member Fields', 'MemberPreferences', 'membership.member-field-permissions'),
-    link('Team', 'TeamSettings', 'system.team-settings'),
-    link('News', 'NewsSettings', 'content.news-settings'),
-    link('Blogs', 'ArticlesSettings', 'content.articles-settings'),
-    link('Resources', 'ResourceSettings', 'content.resource-settings'),
-    link('Categories', 'CategoryManagement', 'content.categories'),
-    link('Tags', 'TagManagement', 'content.tags'),
-    link('Floaters', 'FloaterManagement', 'site-builder.floaters'),
-    link('Workflows', 'WorkflowManagement', 'communication.workflows'),
-    link('30X Redirects', 'RedirectManagement', 'admin.redirect-management'),
+  group('Learning & CPD', 'GraduationCap', 'admin-learning', [
+    ['Learning management', [
+      link('Learning overview', 'learning/overview', 'learning.overview'),
+      link('Courses', 'learning/courses', 'learning.courses'),
+      link('Learners', 'learning/learners', 'learning.learners'),
+      link('CPD certificate templates', 'CPDCertificateTemplates', 'cpd.certificate-templates'),
+      link('Learning settings', 'learning/settings', 'learning.settings'),
+    ]],
   ]),
-  group('Events', 'Calendar', 'page_admin_Events', [
-    link('Settings', 'EventSettings', 'events.event-settings'),
-    link('Zoom Management', 'ZoomWebinarProvisioning', 'events.zoom-webinars'),
-    link('Speakers', 'SpeakerManagement', 'events.speakers'),
-    link('Sponsors', 'SponsorManagement', 'events.sponsors'),
-    link('Registration Report', 'EventRegistrationReport', 'events.event-report'),
-    link('Event Check-In', 'EventCheckInDashboard', 'events.event-checkin'),
-    link('Event Announcements', 'EventAnnouncements', 'events.announcements'),
-    link('Events Messaging', 'EventsMessaging', 'events.event-checkin'),
+  group('Community & opportunities', 'Sparkles', 'opportunities', [
+    ['Groups', [
+      link('Manage groups', 'MemberGroupManagement', 'membership.member-groups'),
+      link('Group assignment report', 'MemberGroupAssignmentReport', 'membership.member-group-assignment-report'),
+      link('Group guests', 'MemberGroupGuestManagement', 'membership.member-groups-guests'),
+    ]],
+    ['Careers & recognition', [
+      link('Manage jobs', 'JobPostingManagement', 'page_admin_JobPostingManagement'),
+      link('Job board settings', 'JobBoardSettings', 'page_admin_JobBoardSettings'),
+      link('Awards', 'AwardManagement', 'page_admin_AwardManagement'),
+    ]],
   ]),
-  group('Learning', 'GraduationCap', 'page_admin_Learning', [
-    link('Overview', 'learning/overview', 'learning.overview'),
-    link('Courses', 'learning/courses', 'learning.courses'),
-    link('Learners', 'learning/learners', 'learning.learners'),
-    link('Settings', 'learning/settings', 'learning.settings'),
-    link('CPD Certificates', 'CPDCertificateTemplates', 'cpd.certificate-templates'),
+  group('Content & resources', 'FolderTree', 'content', [
+    ['Content', [
+      link('Manage resources', 'ResourceManagement', 'content.resource-management'),
+      link('Guest writers', 'GuestWriterManagement', 'content.guest-writers'),
+      link('File repository', 'FileManagement', 'content.files'),
+    ]],
+    ['Content settings', [
+      link('News settings', 'NewsSettings', 'content.news-settings'),
+      link('Blog settings', 'ArticlesSettings', 'content.articles-settings'),
+      link('Resource settings', 'ResourceSettings', 'content.resource-settings'),
+      link('Categories', 'CategoryManagement', 'content.categories'),
+      link('Tags', 'TagManagement', 'content.tags'),
+    ]],
   ]),
-  link('Projects', 'ProjectBoards', 'projects.boards', 'Grid'),
-  group('Sales', 'Target', 'page_admin_Sales', [
-    link('Dashboard', 'sales/dashboard', 'sales.dashboard'),
-    link('Pipeline', 'sales/pipeline', 'sales.pipeline'),
-    link('Opportunities', 'sales/opportunities', 'sales.opportunities'),
-    link('Quotes', 'sales/quotes', 'sales.quotes'),
-    link('Catalogue', 'sales/catalogue', 'sales.catalogue-prices.manage'),
-    link('Tasks', 'sales/tasks', 'sales.tasks'),
-    link('Reports', 'sales/reports', 'sales.reports.view'),
-    link('Settings', 'sales/settings', 'sales.settings'),
+  group('Website & portal', 'Globe', 'website', [
+    ['Website', [
+      link('Pages', 'IEditPageManagement', 'page_admin_IEditPageManagement'),
+      link('Website navigation', 'NavigationManagement', 'page_admin_NavigationManagement'),
+      link('Redirects (30X)', 'RedirectManagement', 'admin.redirect-management'),
+      link('Site map', 'SiteMap', 'page_admin_SiteMap'),
+    ]],
+    ['Design & elements', [
+      link('Fonts', 'InstalledFonts', 'page_admin_InstalledFonts'),
+      link('Element templates', 'IEditTemplateManagement', 'page_admin_IEditTemplateManagement'),
+      link('Banners', 'PageBannerManagement', 'page_admin_PageBannerManagement'),
+      link('Button styles', 'ButtonElements', 'page_admin_ButtonElements'),
+      link('Wall of fame', 'WallOfFameManagement', 'page_admin_WallOfFameManagement'),
+      link('Card deck', 'CardDeckManagement', 'site-builder.card-decks'),
+      link('Floaters', 'FloaterManagement', 'site-builder.floaters'),
+    ]],
+    ['Member portal', [
+      link('Portal navigation', 'PortalMenuManagement', 'page_admin_PortalMenuManagement'),
+      link('Page visibility', 'PageVisibilitySettings', 'system.page-visibility'),
+      link('Guided tours', 'TourManagement', 'page_admin_TourManagement'),
+    ]],
   ]),
-  link('Fundraising', 'FundraisingManagement', 'fundraising.fundraising-management', 'Gift'),
-  link('Resources', 'ResourceManagement', 'content.resource-management', 'FolderTree'),
-  link('Guest Writers', 'GuestWriterManagement', 'content.guest-writers', 'Star'),
-  group('Forms', 'Inbox', 'page_admin_FormsAdmin', [
-    link('Manage', 'FormManagement', 'forms.form-management'),
-    link('Submissions', 'FormSubmissions', 'forms.submissions'),
-    link('Settings', 'FormSettings', 'forms.settings'),
+  group('Communications', 'Mail', 'communications', [
+    ['Messaging', [
+      link('Communications management', 'CommunicationsManagement', 'communication.management'),
+      link('Email templates', 'EmailTemplateManagement', 'communication.email-templates'),
+    ]],
   ]),
-  group('Due Diligence', 'Shield', 'page_admin_DueDiligence', [
-    link('Dashboard', 'DueDiligenceDashboard', 'forms.due-diligence-dashboard'),
-    link('Configuration', 'DueDiligenceConfig', 'forms.due-diligence-config'),
+  group('Operations', 'Layers', 'operations', [
+    ['Projects & automation', [
+      link('Projects', 'ProjectBoards', 'projects.boards'),
+      link('Workflows', 'WorkflowManagement', 'communication.workflows'),
+    ]],
+    ['Forms', [
+      link('Manage forms', 'FormManagement', 'forms.form-management'),
+      link('Form submissions', 'FormSubmissions', 'forms.submissions'),
+      link('Form settings', 'FormSettings', 'forms.settings'),
+    ]],
+    ['Approvals', [
+      link('Due diligence dashboard', 'DueDiligenceDashboard', 'forms.due-diligence-dashboard'),
+      link('Due diligence configuration', 'DueDiligenceConfig', 'forms.due-diligence-config'),
+    ]],
   ]),
-  group('Communications', 'Rss', 'page_admin_Communications', [
-    link('Email templates', 'EmailTemplateManagement', 'communication.email-templates'),
-    link('Comms Management', 'CommunicationsManagement', 'communication.management'),
+  group('Sales & fundraising', 'Target', 'sales', [
+    ['Sales', [
+      link('Sales dashboard', 'sales/dashboard', 'sales.dashboard'),
+      link('Pipeline', 'sales/pipeline', 'sales.pipeline'),
+      link('Opportunities', 'sales/opportunities', 'sales.opportunities'),
+      link('Quotes', 'sales/quotes', 'sales.quotes'),
+      link('Catalogue', 'sales/catalogue', 'sales.catalogue-prices.manage'),
+      link('Sales tasks', 'sales/tasks', 'sales.tasks'),
+      link('Sales reports', 'sales/reports', 'sales.reports.view'),
+      link('Sales settings', 'sales/settings', 'sales.settings'),
+    ]],
+    ['Fundraising', [
+      link('Fundraising', 'FundraisingManagement', 'fundraising.fundraising-management'),
+    ]],
   ]),
-  group('Finance', 'Wallet', 'page_admin_Finance', [
-    link('Discount codes', 'DiscountCodeManagement', 'events.discount-codes'),
-    link('Training funds', 'TrainingFundManagement', 'commerce.training-fund-management'),
-    link('Training vouchers', 'VoucherManagement', 'commerce.voucher-management'),
-    link('Ticket sales', 'TicketSalesAnalytics', 'events.ticket-analytics'),
+  group('Finance', 'Wallet', 'finance', [
+    ['Finance management', [
+      link('Discount codes', 'DiscountCodeManagement', 'events.discount-codes'),
+      link('Training funds', 'TrainingFundManagement', 'commerce.training-fund-management'),
+      link('Training vouchers', 'VoucherManagement', 'commerce.voucher-management'),
+      link('Ticket sales', 'TicketSalesAnalytics', 'events.ticket-analytics'),
+    ]],
   ]),
-  group('Directory Admin', 'BookOpen', 'page_admin_DirectoryAdmin', [
-    link('Member Directory', 'MemberDirectorySettings', 'page_admin_MemberDirectorySettings'),
-    link('Organisation Directory', 'OrganisationDirectorySettings', 'membership.organisation-directory-settings'),
-  ]),
-  group('Job Board', 'Briefcase', 'page_admin_JobBoardAdmin', [
-    link('Manage Jobs', 'JobPostingManagement', 'page_admin_JobPostingManagement'),
-    link('Job Board Settings', 'JobBoardSettings', 'page_admin_JobBoardSettings'),
-  ]),
-  link('Awards', 'AwardManagement', 'page_admin_AwardManagement', 'Trophy'),
-  group('Member Groups', 'Sparkles', 'page_admin_MemberGroups', [
-    link('Manage Groups', 'MemberGroupManagement', 'membership.member-groups'),
-    link('Assignment Report', 'MemberGroupAssignmentReport', 'membership.member-group-assignment-report'),
-    link('Guests', 'MemberGroupGuestManagement', 'membership.member-groups-guests'),
-  ]),
-  link('File Repository', 'FileManagement', 'content.files', 'Folder'),
-  group('Role Management', 'Shield', 'page_admin_RoleManagement', [
-    link('Manage Roles', 'RoleManagement', 'page_admin_RoleManagement'),
-    link('Assign Roles', 'MemberRoleAssignment', 'page_admin_MemberRoleAssignment'),
-    link('Member Report', 'MemberRoleReport', 'page_admin_MemberRoleReport'),
-  ]),
-  group('Page Builder', 'Layout', 'page_admin_PageBuilder', [
-    link('Navigation', 'NavigationManagement', 'page_admin_NavigationManagement'),
-    link('Pages', 'IEditPageManagement', 'page_admin_IEditPageManagement'),
-    link('Fonts', 'InstalledFonts', 'page_admin_InstalledFonts'),
-    link('Element Templates', 'IEditTemplateManagement', 'page_admin_IEditTemplateManagement'),
-    link('Banners', 'PageBannerManagement', 'page_admin_PageBannerManagement'),
-    link('Button Styles', 'ButtonElements', 'page_admin_ButtonElements'),
-    link('Wall of Fame', 'WallOfFameManagement', 'page_admin_WallOfFameManagement'),
-    link('Card Deck', 'CardDeckManagement', 'site-builder.card-decks'),
-  ]),
-  group('iConnect', 'Globe', 'page_admin_iConnectSystem', [
-    link('Support Tickets', 'SupportManagement', 'page_admin_SupportManagement'),
-    link('Portal Navigation', 'PortalMenuManagement', 'page_admin_PortalMenuManagement'),
-    link('Team Invite Webhook', 'TeamInviteSettings', 'page_admin_TeamInviteSettings'),
-    link('Member Handles', 'MemberHandleManagement', 'page_admin_MemberHandleManagement'),
-    link('Data Export', 'DataExport', 'page_admin_DataExport'),
-    link('Site Map', 'SiteMap', 'page_admin_SiteMap'),
-    link('Tour Management', 'TourManagement', 'page_admin_TourManagement'),
-    link('Page Visibility', 'PageVisibilitySettings', 'system.page-visibility'),
-    link('Custom Fields', 'CustomFieldsAdmin', 'admin.custom-fields'),
-    link('Dynamic Directories', 'DynamicDirectoryManagement', 'admin.dynamic-directories'),
+  group('System & access', 'Shield', 'system', [
+    ['Access control', [
+      link('Manage roles', 'RoleManagement', 'page_admin_RoleManagement'),
+      link('Assign roles', 'MemberRoleAssignment', 'page_admin_MemberRoleAssignment'),
+      link('Member role report', 'MemberRoleReport', 'page_admin_MemberRoleReport'),
+    ]],
+    ['Data & integrations', [
+      link('Custom fields', 'CustomFieldsAdmin', 'admin.custom-fields'),
+      link('Data export', 'DataExport', 'page_admin_DataExport'),
+      link('Team invite webhook', 'TeamInviteSettings', 'page_admin_TeamInviteSettings'),
+    ]],
+    ['Support', [
+      link('Support tickets', 'SupportManagement', 'page_admin_SupportManagement'),
+    ]],
   ]),
 ];
 
@@ -168,6 +234,11 @@ export const DEFAULT_PORTAL_MENU = [
   { section: 'user', from: 0, entries: MEMBER },
   { section: 'admin', from: 10000, entries: ADMIN },
 ];
+
+/** Group feature id, then page, to the subheading shown above it. */
+export const NAV_SUBHEADINGS = Object.freeze(Object.fromEntries([...MEMBER, ...ADMIN].filter((entry) => entry.links)
+  .map((entry) => [entry.featureId, Object.fromEntries(entry.links.filter((item) => item.heading)
+    .map((item) => [item.url.toLowerCase(), item.heading]))])));
 
 /** What the default Member role must not have: every administrator link. */
 export const ADMIN_MENU_PERMISSIONS = Object.freeze([...new Set(

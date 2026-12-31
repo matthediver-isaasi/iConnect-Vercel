@@ -15,6 +15,8 @@ import { useTenantAiAssistant } from "@/hooks/useTenantAiAssistant";
 import { resolveMemberAiLauncherStyle } from "@shared/memberAiLauncherColors.js";
 import { createViewerRequestLease } from "@/lib/canvasViewerValues";
 import { getSalesPortalPermission, decorateSalesMenu } from "@/lib/salesNavigation";
+import { isNavV2, navModeForPath, subheadingFor } from "@/lib/portalNav";
+import { PortalNavFinder, PortalNavModeSwitch } from "@/components/navigation/PortalNavTools";
 import { useSalesSettings } from "@/hooks/useSalesSettings";
 import { resolveQuoteNaming } from "@shared/salesNaming.js";
 import {
@@ -1007,7 +1009,7 @@ function portalNavLabelStyle(navTheme) {
 }
 
 // Navigation item component that handles both expanded (collapsible) and collapsed (popover) states
-function CollapsibleNavItem({ item, location, variant = 'user', hasPendingPOs = false, navTheme = null }) {
+function CollapsibleNavItem({ item, location, variant = 'user', hasPendingPOs = false, navTheme = null, rememberKey = null }) {
   const { state } = useSidebar();
   const isCollapsed = state === 'collapsed';
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -1015,6 +1017,18 @@ function CollapsibleNavItem({ item, location, variant = 'user', hasPendingPOs = 
   const isActive = isPortalMenuDestinationActive(item, location)
     || (item.subItems && item.subItems.some(sub => isPortalMenuDestinationActive(sub, location)));
   
+  // New menu only: a group opened or closed by hand stays that way, and the
+  // group holding the current page opens.
+  const [open, setOpen] = useState(() => {
+    if (!rememberKey) return isActive;
+    try { return isActive || localStorage.getItem(rememberKey) === 'open'; } catch { return isActive; }
+  });
+  useEffect(() => { if (rememberKey && isActive) setOpen(true); }, [rememberKey, isActive]);
+  const toggle = (next) => {
+    setOpen(next);
+    try { localStorage.setItem(rememberKey, next ? 'open' : 'closed'); } catch { /* private browsing */ }
+  };
+
   // Variant-specific colors
   const colors = variant === 'admin' 
     ? { hover: 'hover:bg-warning/10 hover:text-warning', active: 'bg-warning/10 text-warning' }
@@ -1085,7 +1099,7 @@ function CollapsibleNavItem({ item, location, variant = 'user', hasPendingPOs = 
   
   // When expanded, use standard collapsible
   return (
-    <Collapsible defaultOpen={isActive}>
+    <Collapsible {...(rememberKey ? { open, onOpenChange: toggle } : { defaultOpen: isActive })}>
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton 
@@ -1104,12 +1118,17 @@ function CollapsibleNavItem({ item, location, variant = 'user', hasPendingPOs = 
       </SidebarMenuItem>
       <CollapsibleContent>
         <SidebarMenuSub>
-          {item.subItems.map(subItem => {
+          {item.subItems.map((subItem, index) => {
             const isSubItemActive = isPortalMenuDestinationActive(subItem, location);
             const isBookingsPage = subItem.url?.toLowerCase() === '/bookings';
             const showSubPendingPOWarning = hasPendingPOs && isBookingsPage && variant === 'user';
             return (
               <SidebarMenuSubItem key={subItem.title}>
+                {subItem.subheading && subItem.subheading !== item.subItems[index - 1]?.subheading && (
+                  <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400" style={portalNavLabelStyle(navTheme)}>
+                    {subItem.subheading}
+                  </p>
+                )}
                 <PortalNavLink
                   destination={subItem}
                   style={subItemStyle(isSubItemActive)}
@@ -1389,6 +1408,7 @@ export default function Layout({ children, currentPageName, authenticationOnly =
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Bookmarks drawer state
   const [bookmarkDrawerOpen, setBookmarkDrawerOpen] = useState(false);
+  const [navMode, setNavMode] = useState('member');
 
   const { hasPendingPOs, pendingPOCount, isLoading: pendingPOsLoading } = usePendingPurchaseOrders();
   
@@ -2717,6 +2737,7 @@ useEffect(() => {
               title: child.title,
               ...childDestination,
               featureId: getFeatureId(child, section),
+              subheading: subheadingFor(parent.feature_id, child.url),
               isDynamicMyArticles: !childDestination.isExternal && child.url?.toLowerCase() === 'myarticles',
               isDynamicArticles: !childDestination.isExternal && child.url?.toLowerCase() === 'articles',
               isDynamicMembersList: !childDestination.isExternal && isMembersListUrl(child.url)
@@ -2781,7 +2802,7 @@ useEffect(() => {
       const next = item.subItems ? { ...item, subItems: addWaitingListCompanion(item.subItems) } : item;
       const isTickets = /\/mytickets\/?(?:\?.*)?$/i.test(item.url || '');
       return isTickets && !items.some(sibling => /\/waitinglist\/?$/i.test(sibling.url || ''))
-        ? [next, { title: 'My Waiting Lists', url: '/waitingList', icon: Clock, featureId: 'page_MyTickets' }]
+        ? [next, { title: isNavV2(dynamicNavItems) ? 'My waiting lists' : 'My Waiting Lists', url: '/waitingList', icon: Clock, featureId: 'page_MyTickets' }]
         : [next];
     });
     const withWaitingLists = addWaitingListCompanion(clonedItems);
@@ -2920,8 +2941,32 @@ useEffect(() => {
       { title: 'Getting started', url: '/workspace-guide', icon: Rocket },
       { title: 'Preview member experience', url: '/workspace-guide?preview=1', icon: Eye },
     ] : []),
+    ...(isNavV2(dynamicNavItems) && memberInfo?.hasTenantUserLink ? [{
+      title: 'Admin dashboard', icon: Grid, isExternal: true,
+      url: `https://${platformDomain(window.location.hostname)}/admin/dashboard`,
+    }] : []),
     ...filterNavTree(adminNavigationItemsSource),
   ];
+
+  // The newer menu layout (new workspaces): one side of the menu at a time.
+  const navV2 = isNavV2(dynamicNavItems);
+  const navStoreKey = navV2 && memberInfo?.id ? `portalNav:${tenantBranding?.branding?.id}:${memberInfo.id}` : null;
+  const hasNavSwitch = navV2 && filteredAdminNavigationItems.length > 0;
+  const pathNavMode = hasNavSwitch
+    ? navModeForPath(filteredNavigationItems, filteredAdminNavigationItems, location) : null;
+  const chooseNavMode = (mode) => {
+    setNavMode(mode);
+    try { if (navStoreKey) localStorage.setItem(navStoreKey, mode); } catch { /* private browsing */ }
+  };
+  // The last choice, unless this page belongs to the other side (effect order matters).
+  useEffect(() => {
+    try { setNavMode((navStoreKey && localStorage.getItem(navStoreKey)) || 'member'); } catch { /* private browsing */ }
+  }, [navStoreKey]);
+  useEffect(() => {
+    if (pathNavMode) chooseNavMode(pathNavMode);
+  }, [location.pathname, pathNavMode, navStoreKey]);
+  // A collapsed sidebar has no switch, so it keeps showing both sides.
+  const otherNavSide = (side) => (hasNavSwitch && navMode !== side ? 'hidden group-data-[collapsible=icon]:flex ' : '');
 
   // Reuse the exact child element across routine validation bookkeeping. This
   // prevents page-owned renderers from repainting unchanged content after a
@@ -3205,6 +3250,9 @@ useEffect(() => {
                 <NavigationRoleState status={navigationStatus} error={navigationError} onRetry={retryNavigation} />
               ) : (
                 <>
+              {hasNavSwitch && <PortalNavModeSwitch mode={navMode} onChange={chooseNavMode} />}
+              {navV2 && <PortalNavFinder memberItems={filteredNavigationItems} adminItems={filteredAdminNavigationItems} />}
+
               {/* Only show organization info for regular members - hidden when sidebar is collapsed */}
               {memberInfo && !memberInfo.is_team_member && organizationInfo && (
                 <SidebarGroup className="group-data-[collapsible=icon]:hidden">
@@ -3235,9 +3283,9 @@ useEffect(() => {
                 <NextEventCountdown memberEmail={memberInfo.email} />
               )}
 
-              <SidebarGroup className={memberInfo && !memberInfo.is_team_member && organizationInfo ? "mt-4 group-data-[collapsible=icon]:mt-0" : ""}>
+              <SidebarGroup className={`${otherNavSide('member')}${memberInfo && !memberInfo.is_team_member && organizationInfo ? "mt-4 group-data-[collapsible=icon]:mt-0" : ""}`}>
                 <SidebarGroupLabel className="text-xs font-medium text-slate-500 uppercase tracking-wider px-3 py-2 group-data-[collapsible=icon]:hidden" style={portalNavLabelStyle(portalNav)}>
-                  Navigation
+                  {navV2 ? 'Member' : 'Navigation'}
                 </SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
@@ -3254,6 +3302,7 @@ useEffect(() => {
                             item={item} 
                             location={location} 
                             variant="user"
+                            rememberKey={navStoreKey && `${navStoreKey}:member:${item.title}`}
                             hasPendingPOs={hasPendingPOs}
                             navTheme={portalNav}
                           />
@@ -3301,7 +3350,7 @@ useEffect(() => {
 
               {/* Admin Section */}
               {filteredAdminNavigationItems.length > 0 && (
-                <SidebarGroup className="mt-4 group-data-[collapsible=icon]:mt-0">
+                <SidebarGroup className={`${otherNavSide('admin')}mt-4 group-data-[collapsible=icon]:mt-0`}>
                   <SidebarGroupLabel className="text-xs font-medium text-warning uppercase tracking-wider px-3 py-2 group-data-[collapsible=icon]:hidden" style={portalNavLabelStyle(portalNav)}>
                     Administration
                   </SidebarGroupLabel>
@@ -3320,6 +3369,7 @@ useEffect(() => {
                               item={item} 
                               location={location} 
                               variant="admin"
+                              rememberKey={navStoreKey && `${navStoreKey}:admin:${item.title}`}
                               navTheme={portalNav}
                             />
                           );
