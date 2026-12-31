@@ -28,6 +28,7 @@ test('every feature with sample content has a menu link', () => {
   const urls = [...links('user'), ...links('admin')].map((item) => item.url);
   for (const url of ['courses', 'my-learning', 'cpdpoints', 'MemberGroups', 'VolunteerBoard', 'Events', 'News', 'Resources',
     'JobBoard', 'learning/courses', 'ProjectBoards', 'sales/pipeline', 'FundraisingManagement', 'DueDiligenceDashboard',
+    'EventRegistrationReport', 'EventCheckInDashboard', 'EventAnnouncements', 'EventsMessaging',
     'MembershipTierManagement', 'FormManagement', 'EmailTemplateManagement', 'WorkflowManagement', 'AwardManagement']) {
     assert.ok(urls.includes(url), url);
   }

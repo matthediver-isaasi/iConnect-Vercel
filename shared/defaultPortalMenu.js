@@ -74,6 +74,10 @@ const ADMIN = [
     link('Zoom Management', 'ZoomWebinarProvisioning', 'events.zoom-webinars'),
     link('Speakers', 'SpeakerManagement', 'events.speakers'),
     link('Sponsors', 'SponsorManagement', 'events.sponsors'),
+    link('Registration Report', 'EventRegistrationReport', 'events.event-report'),
+    link('Event Check-In', 'EventCheckInDashboard', 'events.event-checkin'),
+    link('Event Announcements', 'EventAnnouncements', 'events.announcements'),
+    link('Events Messaging', 'EventsMessaging', 'events.event-checkin'),
   ]),
   group('Learning', 'GraduationCap', 'page_admin_Learning', [
     link('Overview', 'learning/overview', 'learning.overview'),
