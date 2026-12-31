@@ -42,5 +42,8 @@ test('members see the member links and none of the administrator links', () => {
     assert.ok(!isResourceExcluded(memberExcluded, item.featureId), item.title);
     assert.ok(!isResourceExcluded(memberExcluded, item.parent.featureId), item.parent.title);
   }
-  assert.match(readFileSync('api/_lib/provisionTenantService.js', 'utf8'), /\.\.\.ADMIN_MENU_PERMISSIONS/);
+  const provisioning = readFileSync('api/_lib/provisionTenantService.js', 'utf8');
+  assert.match(provisioning, /\.\.\.ADMIN_MENU_PERMISSIONS/);
+  // The database denies this on every new role, so the administrator's is given back.
+  assert.match(provisioning, /filter\(key => key !== 'events\.announcements'\)/);
 });

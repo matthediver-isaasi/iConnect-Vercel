@@ -197,3 +197,4 @@
 - [Payment review cases and admin selection](payment-review-and-admin-roles.md) — only named, saved cases skip run failure; never pick administrators by membership role.
 - [Sample content safety](sample-content-safety.md) — nothing outbound for samples; "Keep this" stays sample; new referencing tables need removal rules.
 - [Unbilled funnel orders](event-funnel-unbilled-orders.md) — async capture default, unsent-write release, cancelled orders need owner decision.
+- [Default-off role permissions](default-off-role-permissions.md) — a role-insert trigger denies Event Announcements even to new Super Admins; grant by update.

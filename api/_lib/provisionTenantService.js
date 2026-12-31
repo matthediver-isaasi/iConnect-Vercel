@@ -190,6 +190,14 @@ async function createRolesFromTemplates(tenantId) {
     throw new Error('Failed to create Super Admin role');
   }
 
+  // A database rule switches Event Announcements off on every new role. The
+  // workspace's administrator needs it, and only an update can give it back.
+  const granted = (adminRole.excluded_features || []).filter(key => key !== 'events.announcements');
+  const { error: grantError } = await supabase.from('role')
+    .update({ excluded_features: granted })
+    .eq('id', adminRole.id).eq('tenant_id', tenantId);
+  if (grantError) console.error('[Provision Tenant] Could not allow Event Announcements:', grantError.message);
+
   if (superAdminTemplate?.member_field_permissions?.length > 0) {
     const memberPerms = superAdminTemplate.member_field_permissions.map(p => ({
       role_id: adminRole.id,
