@@ -27,6 +27,7 @@ const BASE = {
   members: [
     { first_name: 'Alex',   last_name: 'Sample',  email_suffix: 'alex.sample'   },
     { first_name: 'Jordan', last_name: 'Example', email_suffix: 'jordan.example' },
+    { first_name: 'Sam',    last_name: 'Demo',    email_suffix: 'sam.demo'       },
   ],
 };
 

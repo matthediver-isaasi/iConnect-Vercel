@@ -271,7 +271,7 @@ describe('sample removal', () => {
       const result = await removeSampleContent(T, { db });
       assert.deepEqual(result.kept, []);
       // Every sample type is counted; only these have anything here.
-      assert.partialDeepStrictEqual(result.removed, { event: 1, blog_post: 0, resource: 1, member: 2, organization: 1 });
+      assert.partialDeepStrictEqual(result.removed, { event: 1, blog_post: 0, resource: 1, member: 3, organization: 1 });
       assert.deepEqual(db.tables.event.map((e) => e.id), ['real']);
     });
   }
@@ -288,7 +288,7 @@ describe('sample removal', () => {
       ['resource', 'edited since it was created'],
       ['organization', 'in use by your workspace data (member)'],
     ]);
-    assert.equal(result.removed.member, 2);
+    assert.equal(result.removed.member, 3);
     assert.ok(db.tables.member.some((m) => m.id === 'real'));
   });
 

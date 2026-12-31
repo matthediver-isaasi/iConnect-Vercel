@@ -456,5 +456,6 @@ export const MODULE_TABLES = [
   'complex_event_session_checkin',
   'lms_course', 'lms_course_module', 'lms_lesson', 'lms_assessment', 'lms_assessment_question', 'lms_lesson_block',
   'lms_course_prerequisite', 'lms_enrolment', 'lms_lesson_progress', 'lms_course_completion',
-  'member_group', 'member_group_assignment', 'forum_category', 'forum_thread', 'forum_post', 'forum_reaction',
+  'member_group', 'member_group_assignment', 'member_group_linked_event', 'member_group_connection',
+  'member_group_connection_message', 'forum_category', 'forum_thread', 'forum_post', 'forum_reaction',
 ];

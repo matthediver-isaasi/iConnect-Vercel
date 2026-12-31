@@ -62,6 +62,9 @@ export const SAMPLE_PARTS = {
   lms_enrolment_payment_order: course([]),
   lms_drip_notification_log: course([]),
 
+  member_group_linked_event: part('complex_event', [['complex_event', 'event_id']]),
+  member_group_connection: part('member_group', [['member_group', 'group_id']], ['status']),
+  member_group_connection_message: part('member_group', [['member_group_connection', 'connection_id']], ['content']),
   member_group_assignment: part('member_group', [['member_group', 'group_id']], ['group_role', 'expires_at']),
   forum_category: part('member_group', [['member_group', 'group_id']], ['name', 'description']),
   forum_thread: part('member_group', [['forum_category', 'category_id']], ['title', 'is_hidden', 'is_locked', 'is_pinned']),

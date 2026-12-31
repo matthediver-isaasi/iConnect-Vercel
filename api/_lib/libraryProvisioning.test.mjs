@@ -432,6 +432,55 @@ test('a full storage allowance leaves out files, not records', async () => {
   assert.ok(job.skipped.some((s) => s.title === 'Code of conduct'));
 });
 
+/** A workspace whose owner can be shown the conference, group and chats. */
+function withOwner(tenantId) {
+  const owner = { id: randomUUID(), tenant_id: tenantId, first_name: 'Olive', last_name: 'Owner', email: 'olive@acme.test', is_sample: false };
+  db.rows('member').push(owner);
+  db.rows('tenant_membership').push({ id: randomUUID(), tenant_id: tenantId, member_id: owner.id, identity_id: randomUUID(), role: 'owner', status: 'active' });
+  return owner;
+}
+
+function assertDemo(owner) {
+  const link = db.rows('member_group_linked_event')[0];
+  const event = db.rows('complex_event').find((row) => row.id === link.event_id);
+  assert.ok(new Date(event.end_date) > new Date(), 'the linked conference is still to come');
+  const group = db.rows('member_group').find((row) => row.id === link.group_id);
+  assert.equal(group.allow_self_join, true);
+  const booked = db.rows('complex_event_booking').filter((row) => row.event_id === event.id);
+  assert.equal(booked.filter((row) => row.member_id === owner.id).length, 1);
+  assert.equal(new Set(booked.map((row) => row.member_id)).size, booked.length, 'nobody is registered twice');
+  assert.equal(db.rows('member_group_assignment').filter((row) => row.group_id === group.id).length, 4);
+  assert.equal(db.rows('member_group_connection').length, 2);
+  assert.equal(db.rows('member_group_connection_message').length, 6);
+}
+
+const DEMO_TABLES = ['complex_event', 'complex_event_booking', 'member_group', 'member_group_assignment',
+  'member_group_linked_event', 'member_group_connection', 'member_group_connection_message'];
+
+test('the owner gets a conference, its group and two chats, all removable', async () => {
+  const tenantId = world({ plan: 'enterprise' });
+  const owner = withOwner(tenantId);
+  await createProvisionJob(db, tenantId, { industryCode: 'learned_society' });
+  assert.equal((await finish(tenantId)).status, 'complete');
+  assertDemo(owner);
+  // As the membership history trigger does.
+  for (const row of db.rows('member_group_assignment')) {
+    db.rows('member_group_membership_history').push({ id: randomUUID(), tenant_id: tenantId, group_id: row.group_id, member_id: row.member_id, assignment_id: row.id });
+  }
+  await removeSampleContent(tenantId, { db });
+  assert.deepEqual(sizes(DEMO_TABLES), none(DEMO_TABLES));
+  assert.deepEqual(db.rows('member').map((row) => row.id), [owner.id]);
+});
+
+test('the built-in packs give the owner the same demonstration', async () => {
+  const tenantId = world({ plan: 'enterprise', industryActive: false });
+  const owner = withOwner(tenantId);
+  await runOnboardingSeeder(tenantId, { persona: 'learned_society' });
+  assertDemo(owner);
+  await removeSampleContent(tenantId, { db });
+  assert.deepEqual(sizes(DEMO_TABLES), none(DEMO_TABLES));
+});
+
 test('setup uses the general library, else the built-in packs, or nothing when declined', async () => {
   let tenantId = world({ industryActive: false });
   db.rows('industry').push({ id: 'general', code: 'general_membership', name: 'General membership', active: true });

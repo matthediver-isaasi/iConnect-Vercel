@@ -81,13 +81,15 @@ export const SAMPLE_TYPES = {
     order: 35, ...SAMPLE_REFERENCES.member_group,
     editable: ['name', 'description', 'about_the_group', 'header_image_url', 'roles', 'leadership_roles', 'is_public', 'allow_self_join'],
     // People who were in the group and left are part of its genuine history.
-    usedBy: async (db, row) => {
-      const history = await allRows(() => db.from('member_group_membership_history').select('id, member_id')
+    usedBy: async (db, row, skip) => {
+      // Memberships setup made and nobody has changed (the workspace owner's) are not history.
+      const seeded = new Set(skip('member_group_assignment'));
+      const history = await allRows(() => db.from('member_group_membership_history').select('id, member_id, assignment_id')
         .eq('group_id', row.id).order('id'));
       if (!history.length) return null;
       const samples = new Set((await allRows(() => db.from('member').select('id')
         .eq('tenant_id', row.tenant_id).eq('is_sample', true).order('id'))).map((member) => member.id));
-      return history.some((entry) => !samples.has(entry.member_id)) ? 'past group memberships' : null;
+      return history.some((entry) => !samples.has(entry.member_id) && !seeded.has(entry.assignment_id)) ? 'past group memberships' : null;
     },
   },
   blog_post: {

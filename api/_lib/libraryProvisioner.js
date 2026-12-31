@@ -14,6 +14,7 @@ import { FILE_BUCKET, buildOperations, selectItems, validTimezone } from './libr
 import { ABSENT } from './sampleGuard.js';
 import { readRegister, registerSamples } from './sampleRegister.js';
 import { snapshotOf } from './sampleContent.js';
+import { demoConferenceOwner } from './libraryDemoConference.js';
 import { normalizePersona } from '../../shared/onboardingOptions.js';
 import { itemAssetIds } from '../../shared/industryContent.js';
 
@@ -165,7 +166,10 @@ export async function createProvisionJob(db, tenantId, { industryCode, allowInac
     .eq('tenant_id', tenantId).eq('role', 'owner').eq('status', 'active').order('created_at').limit(1));
   const stages = optional(await db.from('opportunity_stage').select('id, position, is_won, is_lost, is_active')
     .eq('tenant_id', tenantId).order('position').limit(100));
+  // Conferences and groups also wait on the database update that lets them be removed.
+  const demoOwner = (await unavailableTypes(db)).length ? null : await demoConferenceOwner(db, tenantId, { plan, override });
   const { operations, summary, notes } = buildOperations(library.selection, {
+    demoOwner,
     adminId: owner?.[0]?.identity_id || null,
     stages: stages || [],
     tenantId,
@@ -288,7 +292,7 @@ async function insertRows(db, table, operations) {
   return { saved, refused };
 }
 
-async function writeRows(db, tenantId, table, operations, failedFiles) {
+export async function writeRows(db, tenantId, table, operations, failedFiles) {
   const skipped = [];
   const urls = failedFiles.map((path) => db.storage.from(FILE_BUCKET).getPublicUrl(path).data.publicUrl);
   const written = [];

@@ -23,7 +23,11 @@ import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { snapshotSamples } from './sampleContent.js';
 import { registerSamples } from './sampleRegister.js';
-import { createProvisionJob, loadJob, publicJob } from './libraryProvisioner.js';
+import { createProvisionJob, loadJob, publicJob, unavailableTypes, writeRows } from './libraryProvisioner.js';
+import { addDemoConference, demoConferenceOwner } from './libraryDemoConference.js';
+import { stableId, validTimezone } from './libraryPlan.js';
+import { loadTenantPackage } from './packageAccess.js';
+import { readRegister } from './sampleRegister.js';
 export { removeSampleContent } from './sampleContent.js';
 
 const VALID_INTEGRATION_TYPES = new Set([
@@ -131,6 +135,33 @@ async function listInRegister(tenantId, summary, snapshot) {
   }
 }
 
+/** The same conference, group and chats the library gives, for the built-in packs. */
+async function seedDemoConference(tenantId, samples) {
+  try {
+    if (!(await readRegister(supabase, tenantId)).available || (await unavailableTypes(supabase)).length) return;
+    const owner = await demoConferenceOwner(supabase, tenantId, await loadTenantPackage(supabase, tenantId));
+    if (!owner) return;
+    const { data: tenant } = await supabase.from('tenant').select('settings').eq('id', tenantId).single();
+    const rows = [];
+    const add = (table, row, { label, owner: part } = {}) => {
+      rows.push({ table, row, label, ...(part ? { owner: part } : {}) });
+      return row;
+    };
+    addDemoConference({
+      rows, tenantId, add, id: (...parts) => stableId(tenantId, ...parts), now: new Date(),
+      timezone: validTimezone(tenant?.settings?.timezone), owner, samples,
+    });
+    // Built in an order where each record follows what it refers to.
+    for (let from = 0, to; from < rows.length; from = to) {
+      for (to = from + 1; to < rows.length && rows[to].table === rows[from].table; to += 1);
+      const refused = await writeRows(supabase, tenantId, rows[from].table, rows.slice(from, to), []);
+      if (refused.length) console.error('[onboardingSeeder] sample conference records refused:', refused.length);
+    }
+  } catch (error) {
+    logFailure('conference', error);
+  }
+}
+
 async function seedSampleContent(tenantId, persona, defaultRoleId) {
   const started = await loadJob(supabase, tenantId);
   if (started) return { skipped: false, library: true, job: publicJob(started) };
@@ -178,7 +209,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
         };
         if (defaultRoleId) insert.role_id = defaultRoleId;
         const { data: member, error } = await supabase
-          .from('member').insert(insert).select('id, email').single();
+          .from('member').insert(insert).select('*').single();
         logFailure('member', error);
         if (!error && member) summary.members.push(member);
       }
@@ -244,6 +275,7 @@ async function seedSampleContent(tenantId, persona, defaultRoleId) {
 
   const snapshot = await snapshotSamples(supabase, tenantId);
   await listInRegister(tenantId, summary, snapshot);
+  await seedDemoConference(tenantId, summary.members);
   return { skipped: false, summary, snapshot };
 }
 

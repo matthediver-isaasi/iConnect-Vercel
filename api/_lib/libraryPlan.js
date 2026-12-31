@@ -13,6 +13,7 @@ import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
 import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
 import { MODULE_ORDER, addModuleRows } from './libraryModulePlan.js';
 import { sampleAddress } from './sampleGuard.js';
+import { addDemoConference } from './libraryDemoConference.js';
 
 export const DEFAULT_TIMEZONE = 'Europe/London';
 export const FILE_BUCKET = 'public-assets';
@@ -180,7 +181,7 @@ function pageDesign({ headline, subheadline, image, body }) {
  */
 export function buildOperations(selection, {
   tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], takenCategoryNames = [], maxMemberGroups = null,
-  adminId = null, stages = [],
+  adminId = null, stages = [], demoOwner = null,
 }) {
   const items = [...selection.eligible.values()].map((item) => personaliseContent(item, context));
   const of = (type) => items.filter((item) => item.type === type);
@@ -432,6 +433,12 @@ export function buildOperations(selection, {
     groupName: (name) => unique(groupNames, name, (n) => ` (${n})`),
     tenantId, context, of, has, id, add, at, today, urlOf, hex, slugify, members, organisationIds, adminId, stages, skip,
   });
+
+  if (demoOwner) {
+    addDemoConference({
+      rows, tenantId, id, add, now, timezone, takenGroupNames, owner: demoOwner, samples: [...members.values()],
+    });
+  }
 
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
     'member_preference_value', 'resource_category', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES, ...MODULE_ORDER];
