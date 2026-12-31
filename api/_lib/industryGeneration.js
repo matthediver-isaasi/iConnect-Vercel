@@ -5,7 +5,7 @@
  * admin (never by tenant signup).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { contentType, itemRefs } from '../../shared/industryContent.js';
+import { contentType, isPersonType, itemRefs } from '../../shared/industryContent.js';
 import {
   GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, batchSize, documentFields, generationOrder, missingImages, profileProblem, quantityProblem, readText,
 } from '../../shared/industryGeneration.js';
@@ -14,6 +14,7 @@ import { IMAGE_MODEL, TEXT_MODEL } from './industryAi.js';
 import {
   contentProblem, documentSections, imagePrompt, itemPrompt, parseJson, profilePrompt, readGenerated,
 } from './industryPrompts.js';
+import { allocatePeople, describePeople } from './industryPeople.js';
 import {
   BUCKET, LibraryError, allItems, check, cleanHtml, findIndustry, refuse, uuid,
 } from './industryLibrary.js';
@@ -79,6 +80,14 @@ async function draftStoryProfile(db, body, by, ai) {
 }
 
 const slotKey = (jobId, stepId, index, type) => `${type}-${createHash('sha256').update(`${jobId}:${stepId}:${index}`).digest('hex').slice(0, 12)}`;
+
+/** Every member's and speaker's photograph, new or replacing the old one. */
+const planPhotos = (items) => items.filter((item) => isPersonType(item.type))
+  .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+  .map((item, i) => ({
+    id: `i${i + 1}`, kind: 'image', type: item.type, key: item.library_key, title: item.title, field: 'photo',
+    replace: true, revision: item.revision, status: 'pending', attempts: 0,
+  }));
 
 /** Text first in dependency order, then pictures. */
 function planLibrary(jobId, quantities, withImages) {
@@ -168,7 +177,16 @@ async function startGeneration(db, body, by, ai) {
   const options = { guidance: readText(GUIDANCE_FIELDS, body.guidance) };
   let steps;
   let title;
-  if (body.fillImages === true) {
+  if (body.replacePhotos === true) {
+    steps = planPhotos(items);
+    if (!steps.length) refuse('There are no members or speakers yet.');
+    if (items.some((i) => isPersonType(i.type) && i.status === 'active') && body.confirmOverwrite !== true) {
+      refuse('Some of these people are approved. Confirm that their photos may be replaced.', 409, 'CONFIRM_OVERWRITE');
+    }
+    options.replacePhotos = true;
+    options.confirmOverwrite = body.confirmOverwrite === true;
+    title = `Replace ${steps.length} people ${steps.length === 1 ? 'photo' : 'photos'}`;
+  } else if (body.fillImages === true) {
     // Only empty pictures are filled, so wording and approval stay as they are.
     steps = missingImages(items).map(({ item, field }, i) => ({
       id: `i${i + 1}`, kind: 'image', type: item.type, key: item.library_key, title: item.title, field, status: 'pending', attempts: 0,
@@ -235,8 +253,9 @@ async function writeText(db, ai, { job, step, industry, items, by }) {
   const missing = step.keys.filter((key) => !have.has(key));
   if (!missing.length) return { status: 'done', created: step.keys.length };
 
+  const people = isPersonType(step.type) ? allocatePeople(items, missing.length) : null;
   const raw = await callProvider(db, ai, 'json', itemPrompt({
-    industry, items, guidance: job.options.guidance, type: step.type, count: missing.length,
+    industry, items, guidance: job.options.guidance, type: step.type, count: missing.length, people,
   }));
   const entries = parseJson(raw)?.items;
   const existing = [...items];
@@ -246,7 +265,7 @@ async function writeText(db, ai, { job, step, industry, items, by }) {
     const entry = Array.isArray(entries) ? entries[index] : null;
     if (!entry) { errors.push('The AI returned fewer items than asked for'); continue; }
     const { item, needsDocument, error } = readGenerated(entry, {
-      type: step.type, existing, ownName: industry.story_profile.organisationName,
+      type: step.type, existing, ownName: industry.story_profile.organisationName, appearance: people?.[index],
     });
     if (error) { errors.push(error); continue; }
     let complete = true;
@@ -284,9 +303,10 @@ async function rewrite(db, ai, { job, step, industry, items, by }) {
   if (target.revision !== step.revision) return failed(EDITED);
   if (target.status === 'active' && !job.options.confirmOverwrite) return failed('The item is approved and was not overwritten');
 
+  const appearance = describePeople(items).get(target.library_key);
   const raw = await callProvider(db, ai, 'json', itemPrompt({
     industry, items, guidance: job.options.guidance, type: step.type, count: 1, target,
-    writeText: step.text, writeDocument: step.document,
+    writeText: step.text, writeDocument: step.document, people: appearance ? [appearance] : null,
   }));
   const entry = parseJson(raw)?.items?.[0];
   if (!entry) return failed('The AI returned nothing usable');
@@ -296,7 +316,7 @@ async function rewrite(db, ai, { job, step, industry, items, by }) {
   if (step.document) assetFields(step.type, 'document').forEach((f) => delete keep.content[f.key]);
   const source = step.text ? entry : { title: target.title, content: target.content, document: entry.document };
   const { item, needsDocument, error } = readGenerated(source, {
-    type: step.type, existing: others, ownName: industry.story_profile.organisationName, keep,
+    type: step.type, existing: others, ownName: industry.story_profile.organisationName, keep, appearance,
   });
   if (error) return failed(error);
   for (const fieldKey of needsDocument) {
@@ -321,14 +341,17 @@ async function illustrate(db, ai, { job, step, industry, items, by }) {
   const before = blocked(item);
   if (before) return before;
 
-  const { buffer, contentType: mime, extension } = await callProvider(db, ai, 'image', imagePrompt({ industry, item, field: step.field }));
+  // Kept on the item, so the owner can see what the photo was drawn from and correct it.
+  const appearance = step.field === 'photo' ? describePeople(items).get(step.key) : null;
+  const subject = appearance ? { ...item, content: { ...item.content, ...appearance } } : item;
+  const { buffer, contentType: mime, extension } = await callProvider(db, ai, 'image', imagePrompt({ industry, item: subject, field: step.field }));
   const assetId = await storeAsset(db, { buffer, by, kind: 'image', contentType: mime, extension, fileName: `${step.key}.${extension}` });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     item = check(await db.from('industry_content_item').select('*').eq('id', item.id).maybeSingle());
     if (!item) return { status: 'skipped' };
     const stop = blocked(item);
     if (stop) return stop;
-    const patch = { content: { ...item.content, [step.field]: assetId } };
+    const patch = { content: { ...appearance, ...item.content, [step.field]: assetId } };
     if (step.replace) patch.status = 'inactive';
     const revision = await saveOver(db, item, patch, by);
     if (revision) return { status: 'done', revision };

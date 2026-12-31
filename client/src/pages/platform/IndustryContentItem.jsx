@@ -18,7 +18,7 @@ const ACCEPT = { image: '.png,.jpg,.jpeg,.webp', document: '.pdf,.docx,.xlsx,.pp
 const typeLabel = (key) => contentType(key)?.label || key;
 
 /** A short-lived link to a private library file. */
-function AssetView({ asset }) {
+export function AssetView({ asset }) {
   const [url, setUrl] = useState('');
   const [failure, setFailure] = useState('');
   useEffect(() => {
@@ -43,7 +43,7 @@ function Field({ field, value, onChange, candidates, asset, onUpload, uploading 
   if (field.kind === 'richtext') return <SimpleRichTextEditor id={id} aria-label={field.label} content={value || ''} onChange={(html) => onChange(html === '<p></p>' ? '' : html)} />;
   if (field.kind === 'number') return <Input {...common} type="number" min={field.min} max={field.max} step={field.integer ? 1 : '0.01'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   if (field.kind === 'select') {
-    return <select {...common} className={SELECT} value={value || ''} onChange={(e) => onChange(e.target.value)}>{field.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>;
+    return <select {...common} className={SELECT} value={value || ''} onChange={(e) => onChange(e.target.value)}>{!field.required && <option value="">Not set</option>}{field.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>;
   }
   if (field.kind === 'ref') {
     return (

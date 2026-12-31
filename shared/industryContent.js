@@ -31,6 +31,26 @@ const whole = (key, label, min, max, extra = {}) => ({ key, label, kind: 'number
 const money = (key, label) => ({ key, label, kind: 'number', min: 0, max: 1000000 });
 const choice = (key, label, options, extra = {}) => ({ key, label, kind: 'select', options, ...extra });
 const ref = (key, label, refType, extra = {}) => ({ key, label, kind: 'ref', refType, ...extra });
+/**
+ * How a sample person looks, used only to draw their library photograph.
+ * `libraryOnly` fields are never copied into a workspace or written by the AI.
+ */
+const appearance = () => [
+  choice('appearanceGender', 'Appearance: gender', [['woman', 'Woman'], ['man', 'Man']], {
+    libraryOnly: true, hint: 'Describes the sample photograph only, and is never copied to a workspace. Anything left blank is chosen when a photo is generated.',
+  }),
+  choice('appearanceEthnicity', 'Appearance: ethnic background', [['black', 'Black'], ['south_asian', 'South Asian'], ['east_asian', 'East or South-East Asian'], ['middle_eastern', 'Middle Eastern'], ['mixed', 'Mixed'], ['white', 'White']], { libraryOnly: true }),
+  choice('appearanceAge', 'Appearance: age range', [['20s', '20s'], ['30s', '30s'], ['40s', '40s'], ['50s', '50s'], ['60s', '60s']], { libraryOnly: true }),
+  long('appearanceDetails', 'Appearance: hair, clothing and features', { max: 500, libraryOnly: true }),
+];
+/** Whether items of this type are people with a photograph of their own. */
+export const isPersonType = (key) => Boolean(contentType(key)?.fields.some((f) => f.key === 'appearanceGender'));
+/** For example "Woman · South Asian · 30s". */
+export const appearanceSummary = (item) => (contentType(item.type)?.fields || [])
+  .filter((f) => f.libraryOnly && f.options && item.content?.[f.key])
+  .map((f) => f.options.find(([value]) => value === item.content[f.key])?.[1])
+  .join(' · ');
+
 /** `refType`: one type, a list of types, or null for any type. */
 const refList = (key, label, refType, extra = {}) => ({ key, label, kind: 'refs', refType, max: 50, ...extra });
 const image = (key = 'image', label = 'Image') => ({ key, label, kind: 'asset', assetKind: 'image' });
@@ -89,6 +109,7 @@ export const CONTENT_TYPES = [
     text('jobTitle', 'Job title'),
     long('biography', 'Biography'),
     image('photo', 'Photograph'),
+    ...appearance(),
     ref('organisation', 'Organisation', 'organisation'),
     ref('membershipType', 'Membership type', 'membership_type', { required: true }),
   ], { titleFrom: ['firstName', 'lastName'] }),
@@ -135,6 +156,7 @@ export const CONTENT_TYPES = [
     text('company', 'Organisation'),
     long('biography', 'Biography', { required: true }),
     image('photo', 'Photograph'),
+    ...appearance(),
   ]),
   type('sponsor', 'Sponsor or exhibitor', 'Sponsors and exhibitors', 'events', 'speakers-sponsors', [
     choice('kind', 'Taking part as', [['sponsor', 'Sponsor'], ['exhibitor', 'Exhibitor']], { required: true, initial: 'sponsor' }),

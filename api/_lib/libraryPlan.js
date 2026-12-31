@@ -146,6 +146,7 @@ export function personalise(text, context, { html = false, keepUnknown = false }
 function personaliseContent(item, context) {
   const content = {};
   for (const field of contentType(item.type).fields) {
+    if (field.libraryOnly) continue;
     const value = item.content?.[field.key];
     content[field.key] = ['text', 'textarea', 'richtext'].includes(field.kind) && !['slug', 'url'].includes(field.key)
       ? personalise(value, context, { html: field.kind === 'richtext', keepUnknown: field.mergeFields }) : value;

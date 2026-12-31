@@ -19,19 +19,23 @@ export function createFakeAi({ entry = (value) => value, down = () => false } = 
       const type = CONTENT_TYPES.find((t) => t.label === label);
       const items = Array.from({ length: count }, () => {
         serial += 1;
+        // People need names of their own; everything else shares plain wording.
+        const person = { firstName: `Firstname${serial}`, lastName: 'Sample' };
         const content = {};
         for (const f of type.fields.filter((x) => x.kind !== 'asset')) {
           if (f.kind === 'ref' || f.kind === 'refs') {
             const block = user.split(`- "${f.key}" (`)[1].split('\n- "')[0];
             const key = /^\s{4}(\S+) \|/m.exec(block)?.[1];
             if (key) content[f.key] = f.kind === 'ref' ? key : [key, 'invented-key'];
-          } else if (f.kind === 'number') content[f.key] = f.min;
+          } else if (person[f.key]) content[f.key] = person[f.key];
+          else if (f.kind === 'number') content[f.key] = f.min;
           else if (f.kind === 'select') content[f.key] = f.options[0][0];
           else if (f.kind === 'richtext') content[f.key] = `<p>Text ${serial}</p><script>x()</script>`;
           else if (f.pattern) content[f.key] = f.key === 'url' ? 'https://real-site.co.uk' : f.key === 'slug' ? 'about' : '10:30';
           else content[f.key] = `Words ${serial}`;
         }
-        return entry({ title: `${type.label} ${serial}`, content, document: { sections: [{ heading: 'Start', paragraphs: ['Guidance.'] }] } }, type, serial);
+        const title = type.key === 'speaker' ? `Speakername${serial} Sample` : `${type.label} ${serial}`;
+        return entry({ title, content, document: { sections: [{ heading: 'Start', paragraphs: ['Guidance.'] }] } }, type, serial);
       });
       return JSON.stringify({ items });
     },

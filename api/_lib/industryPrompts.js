@@ -2,8 +2,9 @@
  * Prompts and output checks for library generation. Built from the content type
  * registry, so types added later are generated without changes here. Pure.
  */
-import { acceptsType, categoryOptions, contentType, readItem } from '../../shared/industryContent.js';
+import { acceptsType, categoryOptions, contentType, isPersonType, readItem } from '../../shared/industryContent.js';
 import { GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, documentFields } from '../../shared/industryGeneration.js';
+import { firstName, genderClash, nameKey } from './industryPeople.js';
 
 const PLACEHOLDER_ASSET = '00000000-0000-4000-8000-000000000000';
 const CONTEXT_LIMIT = 150;
@@ -59,18 +60,51 @@ function fieldSpec(field, items, selfKey, type) {
 
 const DOCUMENT_SHAPE = '"document": { "sections": [ { "heading": string, "paragraphs": [string], "bullets": [string] } ] }, three to five sections of useful guidance';
 
-/** `count` items of one type, or with `target` a rewrite of that one item. */
-export function itemPrompt({ industry, items, guidance, type, count, target = null, writeText = true, writeDocument = true }) {
+const ETHNIC_WORDING = {
+  black: 'Black', south_asian: 'South Asian', east_asian: 'East or South-East Asian',
+  middle_eastern: 'Middle Eastern', mixed: 'mixed ethnic', white: 'white',
+};
+const AGE_WORDING = { '20s': 'twenties', '30s': 'thirties', '40s': 'forties', '50s': 'fifties', '60s': 'sixties' };
+
+/** "woman of South Asian background, aged in her thirties" */
+function personWording(a = {}) {
+  const their = { woman: 'her', man: 'his' }[a.appearanceGender] || 'their';
+  return [
+    a.appearanceGender || 'adult',
+    ETHNIC_WORDING[a.appearanceEthnicity] ? ` of ${ETHNIC_WORDING[a.appearanceEthnicity]} background` : '',
+    AGE_WORDING[a.appearanceAge] ? `, aged in ${their} ${AGE_WORDING[a.appearanceAge]}` : '',
+  ].join('');
+}
+
+function peopleBrief(people, items) {
+  const taken = [...new Set(items.filter((i) => isPersonType(i.type)).map(firstName).filter(Boolean))];
+  return [
+    'PEOPLE (write the items in this order, one for each person)',
+    ...people.map((a, i) => `${i + 1}. A ${personWording(a)}.`),
+    'Each full name, pronouns (she/her for a woman, he/him for a man) and biography must suit that person. Choose first names that are plausible for their background, all different from each other and avoiding stereotypes. Never mention their ethnic background, age or appearance in any field.',
+    taken.length ? `Do not use these first names, which are taken: ${taken.join(', ')}.` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * `count` items of one type, or with `target` a rewrite of that one item.
+ * `people` gives the assigned description of each person being written.
+ */
+export function itemPrompt({ industry, items, guidance, type, count, target = null, writeText = true, writeDocument = true, people = null }) {
   const definition = contentType(type);
   const documents = writeDocument && assetFields(type, 'document').length > 0;
-  const fields = definition.fields.filter((f) => f.kind !== 'asset')
+  const fields = definition.fields.filter((f) => f.kind !== 'asset' && !f.libraryOnly)
     .map((f) => fieldSpec(f, items, target?.library_key, type)).join('\n');
   const shape = [
     definition.titleFrom ? '' : '"title": string (at most 200 characters)',
     '"content": { fields below }',
     documents ? `${DOCUMENT_SHAPE} (only for items that need a document)` : '',
   ].filter(Boolean).join(', ');
-  const current = target && JSON.stringify({ title: target.title, content: target.content });
+  const current = target && JSON.stringify({
+    title: target.title,
+    content: Object.fromEntries(Object.entries(target.content).filter(([key]) => !definition.fields.some((f) => f.key === key && f.libraryOnly))),
+  });
+  const others = items.filter((i) => i.id !== target?.id);
   const task = !target
     ? `Write ${count} new, clearly different item(s) of the type "${definition.label}". Do not repeat any existing title.`
     : writeText
@@ -78,7 +112,7 @@ export function itemPrompt({ industry, items, guidance, type, count, target = nu
       : `Keep this "${definition.label}" exactly as it is and write only its downloadable document:\n${current}`;
   return {
     system: `You write realistic sample content for a membership organisation platform.\n${RULES}`,
-    user: `${context({ industry, items: items.filter((i) => i.id !== target?.id), guidance })}\n\nTASK\n${task}\n\nReturn {"items": [ { ${shape} } ]} with exactly ${count} item(s).\nFields:\n${fields}`,
+    user: `${context({ industry, items: others, guidance })}${people ? `\n\n${peopleBrief(people, others)}` : ''}\n\nTASK\n${task}\n\nReturn {"items": [ { ${shape} } ]} with exactly ${count} item(s).\nFields:\n${fields}`,
   };
 }
 
@@ -132,13 +166,19 @@ const slugify = (value) => String(value).toLowerCase().normalize('NFKD').replace
  * files, links and package level survive. Fields in `needsDocument` hold a
  * placeholder until the caller has made the file.
  */
-export function readGenerated(raw, { type, existing, ownName, keep = null }) {
+export function readGenerated(raw, { type, existing, ownName, keep = null, appearance = null }) {
   const definition = contentType(type);
   const content = {};
   const byKey = new Map(existing.map((i) => [i.library_key, i]));
   for (const field of definition.fields) {
     if (field.kind === 'asset') {
       if (keep?.content[field.key]) content[field.key] = keep.content[field.key];
+      continue;
+    }
+    // A description comes from the item or the allocation, never from the model.
+    if (field.libraryOnly) {
+      const given = keep?.content[field.key] || appearance?.[field.key];
+      if (given) content[field.key] = given;
       continue;
     }
     let value = raw?.content?.[field.key];
@@ -173,6 +213,14 @@ export function readGenerated(raw, { type, existing, ownName, keep = null }) {
   if (existing.some((i) => i.type === type && i.title.toLowerCase() === item.title.toLowerCase())) {
     return { error: `“${item.title}” already exists` };
   }
+  if (content.appearanceGender) {
+    const clash = genderClash(item, content.appearanceGender);
+    if (clash) return { error: `“${item.title}” ${clash}` };
+    const name = nameKey(firstName(item));
+    if ((!keep || name !== nameKey(firstName(keep))) && existing.some((i) => isPersonType(i.type) && nameKey(firstName(i)) === name)) {
+      return { error: `“${item.title}” repeats a first name` };
+    }
+  }
   const problem = contentProblem([item.title, item.content, raw?.document], ownName);
   if (problem) return { error: `“${item.title}” ${problem}` };
   return { item, needsDocument: needsDocument.map((f) => f.key) };
@@ -185,7 +233,7 @@ export function imagePrompt({ industry, item, field }) {
   if (field === 'photo') {
     return {
       aspectRatio: 'square',
-      prompt: `Photorealistic head-and-shoulders profile photograph of an entirely fictional adult${c.jobTitle ? ` who works as ${c.jobTitle}` : ''}. Friendly, natural expression, soft daylight, plain background. Must not resemble any real or well-known person. No text, logos or watermarks.`,
+      prompt: `Photorealistic head-and-shoulders profile photograph of an entirely fictional ${personWording(c)}${c.jobTitle ? `, who works as ${c.jobTitle}` : ''}.${c.appearanceDetails ? ` Appearance: ${c.appearanceDetails}.` : ''} A natural, individual and non-stereotyped portrait of an ordinary person, soft daylight, plain background. Must not resemble any real or well-known person. No text, logos or watermarks.`,
     };
   }
   if (field === 'logo') {
