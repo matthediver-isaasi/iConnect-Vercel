@@ -28,6 +28,15 @@ const needAi = (ai) => ai || refuse('AI is not configured on this server.', 503,
 /** The provider is unavailable: stop the run rather than fail every step. */
 class ProviderDown extends Error {}
 
+/** What stopped the run, for the platform owner. Sign-in errors can quote part of the key, so theirs is never shown. */
+function downReason(error) {
+  if (error.status === 401 || error.status === 403) return `The AI service rejected the server's sign-in (${error.status}).`;
+  const said = String(error.message || 'no reason given').replace(/\b(sk|key)-[\w*.-]+/gi, '[key]').slice(0, 200);
+  if (error.code === 'insufficient_quota' || /quota|billing/i.test(said)) return `The AI account has no credit left: ${said}`;
+  if (error.status === 429) return `The AI service's rate limit was reached. Wait a few minutes. It said: ${said}`;
+  return `The AI service is unavailable: ${said}`;
+}
+
 async function callProvider(db, ai, kind, request) {
   const image = kind === 'image';
   const usage = (status) => recordAiUsageEvent(db, {
@@ -44,7 +53,7 @@ async function callProvider(db, ai, kind, request) {
     // A refused request is about this step only.
     // The reason is shown to the platform owner: without it a retired model looks like bad content.
     if (error.status === 400) throw new LibraryError(`The AI service refused this request: ${String(error.message || 'no reason given').slice(0, 200)}`);
-    throw new ProviderDown('The AI service is unavailable. Nothing was lost: continue the run later.');
+    throw new ProviderDown(`${downReason(error).replace(/\.$/, '')}. Nothing was lost: continue the run later.`);
   }
 }
 

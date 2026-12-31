@@ -89,6 +89,7 @@ test('an unavailable provider pauses the run without losing the step', async () 
   down = true;
   const paused = await drive(job);
   assert.equal(paused.pause, true);
+  assert.match(paused.message, /rate limit was reached.*Nothing was lost/);
   assert.equal(paused.job.status, 'running');
   assert.equal(db.rows('industry_generation_job')[0].steps[0].attempts, 0);
   down = false;
