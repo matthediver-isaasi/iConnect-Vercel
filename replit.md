@@ -1,3 +1,5 @@
+- **Deleting a workspace with CPD records:** migration `supabase/migrations/202802090001_tenant_delete_cpd_records.sql` (SHA-256 `c1fe0a5d391fdce09fc056da08ee979dd6275c375a07743f5ea264a380c793cc`) is **not installed**: apply once on DEST with owner approval (rehearsed rolled back against self-service-9 on 2026-12-31).
+
 - **Portal menu layout for new workspaces:** `shared/defaultPortalMenu.js`; group feature ids start `nav.v2.`, which is what switches on the Member/Admin switch, subheadings and page finder (`client/src/lib/portalNav.js`). Subheadings come from that file by group and page, not the database. Existing menus without the marker are unchanged; do not convert GFI, BNMS or GSF (owner instruction).
 
 - **Aire app demonstration in new workspaces:** `api/_lib/libraryDemoConference.js` (both library and built-in pack seeding) registers the owner and three sample people on an upcoming conference, links a self-join delegate group and writes two chats with the owner; only for plans with conferences and groups. All of it is removed with sample content, except where someone has since added to it (for example a chat reply).
