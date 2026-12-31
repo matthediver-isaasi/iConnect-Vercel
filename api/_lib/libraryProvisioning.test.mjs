@@ -195,6 +195,8 @@ for (const [plan, resources] of [['growth', 1], ['enterprise', 2]]) {
     assert.deepEqual(next.speaker_ids, [db.rows('speaker')[0].id]);
     assert.equal(db.rows('speaker')[0].member_id, undefined);
     const [group] = db.rows('member_group');
+  assert.equal(group.allow_self_join, true, 'trial users can open sample groups');
+  assert.ok(group.roles.includes(group.default_self_join_role), 'and join them');
     assert.deepEqual(group.leadership_roles, ['Chair']);
     assert.equal(db.rows('forum_category')[0].group_id, group.id);
     assert.equal(db.rows('forum_thread')[0].category_id, db.rows('forum_category')[0].id);

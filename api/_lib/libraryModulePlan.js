@@ -276,7 +276,8 @@ export function addModuleRows(kit) {
     add('member_group', {
       id: groupId, tenant_id: tenantId, name,
       description: 'Sample group that holds the example volunteer opportunities.',
-      is_public: false, allow_self_join: false, is_active: true,
+      is_public: false, is_active: true,
+      allow_self_join: true, default_self_join_role: 'Member', roles: ['Member'],
     }, { label: name });
     for (const item of of('volunteering')) {
       const { content } = item;

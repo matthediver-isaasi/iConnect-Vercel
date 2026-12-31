@@ -387,7 +387,9 @@ export function moduleBuilders(plan) {
 
       add('member_group', {
         id: groupId, tenant_id: tenantId, name, description: content.description, about_the_group: content.about || null,
-        header_image_url: urlOf(content.image), is_active: true, is_public: false, allow_self_join: false,
+        header_image_url: urlOf(content.image), is_active: true, is_public: false,
+        // Trial users must be able to open and join sample groups straight away.
+        allow_self_join: true, default_self_join_role: DEFAULT_MEMBER,
         forum_enabled: true,
         roles: distinct([...[...people.values()].map((person) => person.role), DEFAULT_MEMBER]),
         leadership_roles: distinct([...people.values()].filter((person) => person.leader).map((person) => person.role)),
