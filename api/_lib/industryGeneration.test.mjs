@@ -211,3 +211,13 @@ test('a section is regenerated in place: new people, same keys and links, only w
   }
   assert.deepEqual(items().find((i) => i.type === 'membership_type'), type);
 });
+
+test('a person who repeats a surname is refused', async () => {
+  const { items, drive, save, start } = await setup({
+    entry: (value, type) => (type.key === 'member' ? { ...value, content: { ...value.content, lastName: 'Fernwick' } } : value),
+  });
+  await save();
+  const done = (await drive((await start({ quantities: { membership_type: 1, member: 2 }, images: false })).body.job)).job;
+  assert.equal(items().filter((i) => i.type === 'member').length, 1);
+  assert.match(done.errors[0].message, /repeats a surname/);
+});

@@ -173,3 +173,14 @@ test('the wizard offers active industries and keeps a saved one', async () => {
   assert.equal(await isKnownIndustry(db, 'retired'), true);
   assert.equal(await isKnownIndustry(db, 'nope'), false);
 });
+
+test('thumbnail links are signed in one request, for the owner only', async () => {
+  const db = createMemoryLibrary();
+  const handler = createIndustryContentHandler({ db, getOwner: async () => ({ email: 'owner@example.test' }) });
+  const asset = await db.addAsset('image');
+  const post = (ids) => call(handler, { method: 'POST', body: { action: 'asset_urls', ids } });
+  const done = await post([asset.id]);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.ok(done.body.urls[asset.id]);
+  assert.equal((await post([])).status, 400);
+});

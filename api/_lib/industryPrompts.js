@@ -4,7 +4,7 @@
  */
 import { acceptsType, categoryOptions, contentType, isPersonType, readItem } from '../../shared/industryContent.js';
 import { GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, documentFields } from '../../shared/industryGeneration.js';
-import { firstName, genderClash, nameKey } from './industryPeople.js';
+import { firstName, genderClash, nameKey, surname } from './industryPeople.js';
 
 const PLACEHOLDER_ASSET = '00000000-0000-4000-8000-000000000000';
 const CONTEXT_LIMIT = 150;
@@ -77,12 +77,15 @@ function personWording(a = {}) {
 }
 
 function peopleBrief(people, items) {
-  const taken = [...new Set(items.filter((i) => isPersonType(i.type)).map(firstName).filter(Boolean))];
+  const known = items.filter((i) => isPersonType(i.type));
+  const taken = [...new Set(known.map(firstName).filter(Boolean))];
+  const families = [...new Set(known.map(surname).filter(Boolean))];
   return [
     'PEOPLE (write the items in this order, one for each person)',
     ...people.map((a, i) => `${i + 1}. A ${personWording(a)}.`),
-    'Each full name, pronouns (she/her for a woman, he/him for a man) and biography must suit that person. Choose first names that are plausible for their background, all different from each other and avoiding stereotypes. Never mention their ethnic background, age or appearance in any field.',
+    'Each full name, pronouns (she/her for a woman, he/him for a man) and biography must suit that person. Choose first names that are plausible for their background, all different from each other and avoiding stereotypes. Surnames must be ordinary real-world family names plausible for that background, all different from each other; do not invent place-like names or echo words from the organisation’s name, story or other people. Never mention their ethnic background, age or appearance in any field.',
     taken.length ? `Do not use these first names, which are taken: ${taken.join(', ')}.` : '',
+    families.length ? `Do not use these surnames, which are taken: ${families.join(', ')}.` : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -226,6 +229,10 @@ export function readGenerated(raw, { type, existing, ownName, keep = null, appea
     const name = nameKey(firstName(item));
     if ((!keep || name !== nameKey(firstName(keep))) && existing.some((i) => isPersonType(i.type) && nameKey(firstName(i)) === name)) {
       return { error: `“${item.title}” repeats a first name` };
+    }
+    const family = nameKey(surname(item));
+    if ((!keep || family !== nameKey(surname(keep))) && existing.some((i) => isPersonType(i.type) && nameKey(surname(i)) === family)) {
+      return { error: `“${item.title}” repeats a surname` };
     }
   }
   const problem = contentProblem([item.title, item.content, raw?.document], ownName);

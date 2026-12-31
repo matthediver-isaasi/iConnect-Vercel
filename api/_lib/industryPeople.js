@@ -63,6 +63,9 @@ export function firstName(item) {
   const full = String(item.content?.firstName || item.title || '').trim().split(/\s+/);
   return full.find((part) => !HONORIFIC.test(part)) || '';
 }
+/** A member's surname, or the last word of a speaker's name. */
+export const surname = (item) => String(item.content?.lastName || String(item.title || '').trim().split(/\s+/).at(-1) || '').trim();
+
 export const nameKey = (name) => String(name).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 const knownName = (item) => {
   const name = nameKey(firstName(item));

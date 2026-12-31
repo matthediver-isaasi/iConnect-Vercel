@@ -20,7 +20,7 @@ export function createFakeAi({ entry = (value) => value, down = () => false } = 
       const items = Array.from({ length: count }, () => {
         serial += 1;
         // People need names of their own; everything else shares plain wording.
-        const person = { firstName: `Firstname${serial}`, lastName: 'Sample' };
+        const person = { firstName: `Firstname${serial}`, lastName: `Sample${serial}` };
         const content = {};
         for (const f of type.fields.filter((x) => x.kind !== 'asset')) {
           if (f.kind === 'ref' || f.kind === 'refs') {
@@ -34,7 +34,7 @@ export function createFakeAi({ entry = (value) => value, down = () => false } = 
           else if (f.pattern) content[f.key] = f.key === 'url' ? 'https://real-site.co.uk' : f.key === 'slug' ? 'about' : '10:30';
           else content[f.key] = `Words ${serial}`;
         }
-        const title = type.key === 'speaker' ? `Speakername${serial} Sample` : `${type.label} ${serial}`;
+        const title = type.key === 'speaker' ? `Speakername${serial} Sample${serial}` : `${type.label} ${serial}`;
         return entry({ title, content, document: { sections: [{ heading: 'Start', paragraphs: ['Guidance.'] }] } }, type, serial);
       });
       return JSON.stringify({ items });

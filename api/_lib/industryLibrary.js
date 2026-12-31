@@ -255,6 +255,19 @@ async function assetUrl(db, body) {
   return { url: data.signedUrl };
 }
 
+/** Links for many pictures at once, for the thumbnails in the content list. */
+async function assetUrls(db, body) {
+  const ids = uuids(body.ids);
+  if (ids.length > 100) refuse('Ask for 100 files or fewer at a time.');
+  const assets = check(await db.from('industry_content_asset').select('id, storage_path').in('id', ids)) || [];
+  if (!assets.length) return { urls: {} };
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrls(assets.map((a) => a.storage_path), 3600);
+  if (error) throw error;
+  const signed = new Map((data || []).filter((d) => !d.error && d.signedUrl).map((d) => [d.path, d.signedUrl]));
+  // A file missing from storage is null, so the list can say so.
+  return { urls: Object.fromEntries(assets.map((a) => [a.id, signed.get(a.storage_path) || null])) };
+}
+
 export const ACTIONS = {
   create_industry: createIndustry,
   update_industry: updateIndustry,
@@ -267,4 +280,5 @@ export const ACTIONS = {
   upload_url: uploadUrl,
   register_asset: registerAsset,
   asset_url: assetUrl,
+  asset_urls: assetUrls,
 };

@@ -81,6 +81,7 @@ export function createMemoryLibrary() {
     storage: { from: () => ({
       upload: async (path, body, options) => { files.set(path, `data:${options.contentType};base64,${Buffer.from(body).toString('base64')}`); return { error: null }; },
       createSignedUploadUrl: async (path) => ({ data: { signedUrl: `/mock-upload/${path}` }, error: null }),
+      createSignedUrls: async (paths) => ({ data: paths.map((path) => ({ path, signedUrl: files.get(path) || `/mock-file/${path}`, error: null })), error: null }),
       createSignedUrl: async (path) => ({ data: { signedUrl: files.get(path) || `/mock-file/${path}` }, error: null }),
     }) },
     addAsset: async (kind) => {

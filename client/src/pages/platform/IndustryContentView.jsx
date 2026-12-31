@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { CONTENT_MODULES, CONTENT_TYPES, contentType, isPersonType, levelName, planBlock } from '@shared/industryContent.js';
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
+import { Thumbnails, useThumbnailUrls } from './IndustryThumbnails';
 import { missingImages } from '@shared/industryGeneration.js';
 import {
   GenerateDialog, GenerationRun, MissingImagesDialog, RegenerateDialog, ReplacePhotosDialog, ReviewPeopleDialog, StoryProfileDialog, useGenerationRun,
@@ -61,6 +62,7 @@ export default function IndustryContentView({ industry, onBack }) {
     .catch((error) => setFailure(error.message)), [industry.id]);
   useEffect(() => { load(); }, [load]);
   const generation = useGenerationRun(industry.id, load);
+  const thumbnails = useThumbnailUrls(data?.assets);
 
   async function run(work) {
     setBusy(true); setFailure('');
@@ -200,6 +202,7 @@ export default function IndustryContentView({ industry, onBack }) {
                           {shown.map((item) => (
                             <li key={item.id} className="flex flex-wrap items-center gap-3 px-3 py-2" data-testid={`row-item-${item.id}`}>
                               <Checkbox aria-label={`Select ${item.title}`} checked={selected.has(item.id)} onCheckedChange={() => toggleIn(setSelected, item.id)} />
+                              <Thumbnails item={item} urls={thumbnails} onOpen={() => setPreviewing(item)} />
                               <div className="min-w-0 flex-1 basis-48">
                                 <p className="truncate font-medium">{item.title}</p>
                                 <p className="text-xs text-muted-foreground">
