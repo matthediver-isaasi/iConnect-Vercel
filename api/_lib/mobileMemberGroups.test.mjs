@@ -452,6 +452,7 @@ test('directory list and detail enforce visibility, search, joinedOnly, custom f
   assert.deepEqual(ids.sort(), [GROUP_HIDDEN_JOINED, GROUP_MANAGED, GROUP_OPEN].sort());
   const openCard = list.body.data.records.find((g) => g.id === GROUP_OPEN);
   assert.equal(openCard.openVacancyCount, 2); // VAC_DIRECT + VAC_FORM; VAC_CLOSED excluded
+  assert.ok(list.body.data.records.every((g) => g.canOpen === true));
 
   const joined = await f.call('GET', { query: { action: 'list', joinedOnly: 'true' } });
   assert.deepEqual(joined.body.data.records.map((g) => g.id).sort(), [GROUP_HIDDEN_JOINED, GROUP_MANAGED].sort());
@@ -464,6 +465,14 @@ test('directory list and detail enforce visibility, search, joinedOnly, custom f
     const res = await f.call('GET', { query: { action: 'detail', groupId: hiddenId } });
     assert.equal(res.statusCode, 404);
   }
+
+  // A listed members-only group is flagged, and detail still refuses it
+  const closed = f.tables.member_group.find((g) => g.id === GROUP_CLOSED);
+  closed.hide_on_group_page = false;
+  const relisted = await f.call('GET', { query: { action: 'list' } });
+  assert.equal(relisted.body.data.records.find((g) => g.id === GROUP_CLOSED).canOpen, false);
+  assert.equal((await f.call('GET', { query: { action: 'detail', groupId: GROUP_CLOSED } })).statusCode, 404);
+  closed.hide_on_group_page = true;
 
   // Detail returns full member-facing payload for open group
   const detail = await f.call('GET', { query: { action: 'detail', groupId: GROUP_OPEN } });

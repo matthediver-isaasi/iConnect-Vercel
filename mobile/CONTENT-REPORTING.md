@@ -2,12 +2,24 @@
 
 | Change | App work needed |
 |---|---|
+| Members-only group cards (below) | Yes |
 | Report buttons (below) | Yes |
 | Refused offensive content (below) | Yes |
 | Support, privacy and terms links (below) | Yes |
 | Connection chat privacy wording (below) | Only if the app has its own copy of the wording |
 | Team-login fixes for Directories, Learning and other modules | None, server only |
 | Web AI service now needs sign-in | None, unless the app calls `/api/integrations/invoke-llm`; if it does, send the usual bearer token |
+
+## Members-only group cards
+
+**Problem:** tapping some Member Group cards opens the group and immediately returns with "This group is no longer available". The group exists; it is listed but only its members may open it.
+
+`GET /api/mobile/member-groups?action=list` now returns `canOpen` on each card (needs the website release).
+
+- `canOpen: false`: keep the card in the list, make it non-tappable (including its name and image) and show a disabled "Available to group members" button. Do not call `detail`.
+- `canOpen: true`: as now.
+- Field absent (older server): as now.
+- A `404` `MEMBER_GROUPS_NOT_FOUND` can still happen (group closed or changed since the list loaded); keep the current handling and refresh the list.
 
 ## Support, privacy and terms links
 

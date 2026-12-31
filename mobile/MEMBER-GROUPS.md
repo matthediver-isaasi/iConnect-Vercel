@@ -117,6 +117,7 @@ export type MemberGroupCard = {
   allowMembersToLeave: boolean; // false when self-leaving is disabled (e.g. event/conference auto-enrolled groups)
   accessClosesAt: string | null; // Optional ISO-8601 UTC timestamp when group access automatically closes and hides
   openVacancyCount: number;
+  canOpen: boolean; // false: members only. Show the card, but do not open it.
   membership: GroupMembershipSummary;
 };
 

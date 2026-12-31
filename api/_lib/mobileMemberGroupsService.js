@@ -554,6 +554,8 @@ export async function listMobileMemberGroups(db, viewer, query = {}, now = new D
       defaultSelfJoinRole: g.default_self_join_role || null,
       allowMembersToLeave: g.allow_members_to_leave !== false,
       accessClosesAt: g.access_closes_at || null,
+      // Same rule as resolveVisibleGroup: a listed group may still be for its members only.
+      canOpen: !!assignment || g.allow_self_join === true,
       openVacancyCount: openVacancyCountByGroup.get(g.id) || 0,
       membership: {
         isJoined: !!assignment,
