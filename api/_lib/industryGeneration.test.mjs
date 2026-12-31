@@ -176,3 +176,37 @@ test('generation is reachable only from platform admin, never tenant signup', ()
     .filter((f) => !f.startsWith('_lib/industry'));
   assert.deepEqual(importers, ['_routes/platform/industry-content.js']);
 });
+
+test('a section is regenerated in place: new people, same keys and links, only when confirmed', async () => {
+  let broken = false;
+  const { post, industryId, items, drive, save, start } = await setup({
+    entry: (value, type, serial) => (broken && type.key === 'member' && serial % 2 ? { ...value, content: { ...value.content, biography: 'Endorsed by the Acme Society' } } : value),
+  });
+  await save();
+  await drive((await start({ quantities: { membership_type: 1, member: 2 }, images: true })).body.job);
+  await post({ action: 'set_status', industryId, ids: items().map((i) => i.id), status: 'active' });
+  const members = () => items().filter((i) => i.type === 'member');
+  const before = structuredClone(members());
+  const type = structuredClone(items().find((i) => i.type === 'membership_type'));
+  assert.equal((await start({ regenerateType: 'member' })).body.code, 'CONFIRM_OVERWRITE');
+
+  broken = true;
+  const partly = (await drive((await start({ regenerateType: 'member', confirmOverwrite: true })).body.job)).job;
+  assert.equal(partly.status, 'completed_with_errors', JSON.stringify(partly));
+  assert.equal(partly.replaced, 1);
+  const kept = members().find((m) => m.status === 'active');
+  assert.deepEqual(kept, before.find((m) => m.id === kept.id), 'a failed replacement leaves the item and its photo alone');
+
+  broken = false;
+  const done = (await drive((await post({ action: 'retry_generation', jobId: partly.id })).body.job)).job;
+  assert.equal(done.status, 'completed', JSON.stringify(done.errors));
+  for (const [index, member] of members().entries()) {
+    assert.equal(member.library_key, before[index].library_key);
+    assert.equal(member.status, 'inactive');
+    assert.notEqual(member.title, before[index].title);
+    assert.ok(member.content.photo && member.content.photo !== before[index].content.photo);
+    assert.ok(member.content.appearanceEthnicity && member.content.appearanceGender);
+    assert.deepEqual(member.content.membershipType, before[index].content.membershipType);
+  }
+  assert.deepEqual(items().find((i) => i.type === 'membership_type'), type);
+});

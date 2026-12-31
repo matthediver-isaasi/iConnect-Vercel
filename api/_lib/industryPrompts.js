@@ -90,11 +90,11 @@ function peopleBrief(people, items) {
  * `count` items of one type, or with `target` a rewrite of that one item.
  * `people` gives the assigned description of each person being written.
  */
-export function itemPrompt({ industry, items, guidance, type, count, target = null, writeText = true, writeDocument = true, people = null }) {
+export function itemPrompt({ industry, items, guidance, type, count, target = null, replacing = null, writeText = true, writeDocument = true, people = null }) {
   const definition = contentType(type);
   const documents = writeDocument && assetFields(type, 'document').length > 0;
   const fields = definition.fields.filter((f) => f.kind !== 'asset' && !f.libraryOnly)
-    .map((f) => fieldSpec(f, items, target?.library_key, type)).join('\n');
+    .map((f) => fieldSpec(f, items, (target || replacing)?.library_key, type)).join('\n');
   const shape = [
     definition.titleFrom ? '' : '"title": string (at most 200 characters)',
     '"content": { fields below }',
@@ -105,7 +105,14 @@ export function itemPrompt({ industry, items, guidance, type, count, target = nu
     content: Object.fromEntries(Object.entries(target.content).filter(([key]) => !definition.fields.some((f) => f.key === key && f.libraryOnly))),
   });
   const others = items.filter((i) => i.id !== target?.id);
-  const task = !target
+  // A replacement keeps the old item's links, so it is written to fit them.
+  const links = replacing ? definition.fields.filter((f) => f.kind === 'ref' || f.kind === 'refs').map((f) => {
+    const titles = [replacing.content[f.key]].flat().map((key) => items.find((i) => i.library_key === key)?.title).filter(Boolean);
+    return titles.length ? `${f.label}: ${titles.join('; ')}` : '';
+  }).filter(Boolean) : [];
+  const task = replacing
+    ? `Write one new "${definition.label}" to replace "${replacing.title}". Make it clearly different, with a new title or name.${links.length ? `\nIt stays linked to the following, so write it to fit them:\n${links.join('\n')}` : ''}`
+    : !target
     ? `Write ${count} new, clearly different item(s) of the type "${definition.label}". Do not repeat any existing title.`
     : writeText
       ? `Rewrite this existing "${definition.label}", keeping its purpose:\n${current}`

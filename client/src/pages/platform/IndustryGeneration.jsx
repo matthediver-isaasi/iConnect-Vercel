@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
-import { CONTENT_TYPES, appearanceSummary, contentType } from '@shared/industryContent.js';
+import { CONTENT_TYPES, appearanceSummary, contentType, isPersonType } from '@shared/industryContent.js';
 import {
   GUIDANCE_FIELDS, MAX_PER_TYPE, PROFILE_FIELDS, assetFields, defaultQuantity, documentFields, profileProblem, quantityProblem,
 } from '@shared/industryGeneration.js';
@@ -147,6 +147,71 @@ export function ReplacePhotosDialog({ industry, people, onClose, onStarted, onEd
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
         <Button type="submit" data-testid="button-start-replace-photos" disabled={busy || Boolean(missingProfile) || (approved > 0 && !confirmed)}>
           {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Replace photos
+        </Button>
+      </DialogFooter>
+    </Frame>
+  );
+}
+
+/** Replace everything in one section with newly written items. */
+export function RegenerateDialog({ industry, type, items, onClose, onStarted, onEditProfile }) {
+  const definition = contentType(type);
+  const people = isPersonType(type);
+  const hasImages = assetFields(type, 'image').length > 0;
+  const approved = items.filter((i) => i.status === 'active').length;
+  const [images, setImages] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
+  const [guidance, setGuidance] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const missingProfile = profileProblem(industry.story_profile);
+  const name = definition.plural.toLowerCase();
+
+  async function start() {
+    setBusy(true); setFailure('');
+    try {
+      const { job } = await postLibrary({
+        action: 'start_generation', industryId: industry.id, regenerateType: type, images: hasImages && images,
+        confirmOverwrite: confirmed, guidance,
+      });
+      onStarted(job);
+    } catch (error) { setFailure(error.message); setBusy(false); }
+  }
+
+  return (
+    <Frame title={`Regenerate all ${name}`} onClose={onClose} onSubmit={start}
+      description={`Writes ${items.length} new ${items.length === 1 ? 'item' : 'items'} in place of the current ${name}, as paid AI requests. The current wording cannot be restored.`}>
+      <p className="text-sm">
+        {people ? 'Each one is a new person, with a new name, profile and photo, drawn from the current mix of backgrounds and ages. ' : ''}
+        Links between this and other content are kept, but the other content is not rewritten. Each new item is inactive until you approve it, so new signups do not receive it, or content that depends on it, until then. Existing workspaces are not changed.
+      </p>
+      {missingProfile && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
+          <span>Save the story profile for this industry first.</span>
+          <Button type="button" size="sm" onClick={onEditProfile}>Story profile</Button>
+        </div>
+      )}
+      {hasImages && !people && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={images} onCheckedChange={(v) => setImages(v === true)} data-testid="checkbox-regenerate-images" />
+          Also generate new images (slower, and costs more)
+        </label>
+      )}
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Optional guidance</summary>
+        <div className="mt-3 space-y-3"><TextFields fields={GUIDANCE_FIELDS} values={guidance} onChange={setGuidance} prefix="guidance" /></div>
+      </details>
+      {approved > 0 && (
+        <label className="flex items-center gap-2 rounded-md border border-destructive p-3 text-sm">
+          <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} data-testid="checkbox-confirm-regenerate" />
+          {approved} of these are approved (active). Replace them and make them inactive.
+        </label>
+      )}
+      {failure && <p className="text-sm text-destructive" role="alert">{failure}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+        <Button type="submit" data-testid="button-start-regenerate" disabled={busy || Boolean(missingProfile) || (approved > 0 && !confirmed)}>
+          {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}Regenerate
         </Button>
       </DialogFooter>
     </Frame>
@@ -353,7 +418,7 @@ export function GenerationRun({ run }) {
           {working && <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />}
           {job.title}: {unfinished && working ? 'Generating' : STATUS[job.status]}
           <span className="ml-2 font-normal text-muted-foreground">
-            {job.finished} of {job.total} steps · {job.created} added{job.failed ? ` · ${job.failed} failed` : ''}
+            {job.finished} of {job.total} steps · {job.replaced ? `${job.replaced} replaced` : `${job.created} added`}{job.failed ? ` · ${job.failed} failed` : ''}
           </span>
         </p>
         <div className="flex gap-2">

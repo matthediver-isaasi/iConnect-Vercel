@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, SearchCheck, Sparkles, Trash2, ImagePlus, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, Copy, Eye, History, Loader2, Pencil, Plus, RefreshCw, SearchCheck, Sparkles, Trash2, ImagePlus, UserCheck, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { CONTENT_MODULES, CONTENT_TYPES, contentType, isPersonType, levelName, p
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
 import { missingImages } from '@shared/industryGeneration.js';
 import {
-  GenerateDialog, GenerationRun, MissingImagesDialog, ReplacePhotosDialog, ReviewPeopleDialog, StoryProfileDialog, useGenerationRun,
+  GenerateDialog, GenerationRun, MissingImagesDialog, RegenerateDialog, ReplacePhotosDialog, ReviewPeopleDialog, StoryProfileDialog, useGenerationRun,
 } from './IndustryGeneration';
 import { formatDate, getLibrary, postLibrary } from './industryLibraryApi';
 import IndustryProvisionPreview from './IndustryProvisionPreview';
@@ -50,6 +50,7 @@ export default function IndustryContentView({ industry, onBack }) {
   const [provisioning, setProvisioning] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [regenerating, setRegenerating] = useState(null);
 
   const load = useCallback(() => getLibrary({ industry: industry.id })
     .then((json) => {
@@ -170,6 +171,9 @@ export default function IndustryContentView({ industry, onBack }) {
                       </button>
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => setGenerating({ type: t.key })} data-testid={`button-generate-${t.key}`}><Sparkles className="mr-1 h-4 w-4" />Generate</Button>
+                        {all.length > 0 && (
+                          <Button variant="outline" size="sm" onClick={() => setRegenerating(t.key)} disabled={generation.job?.status === 'running'} data-testid={`button-regenerate-${t.key}`}><RefreshCw className="mr-1 h-4 w-4" />Regenerate</Button>
+                        )}
                         <Button variant="outline" size="sm" onClick={() => setEditing({ type: t.key })} data-testid={`button-add-${t.key}`}><Plus className="mr-1 h-4 w-4" />Add</Button>
                       </div>
                     </div>
@@ -240,6 +244,12 @@ export default function IndustryContentView({ industry, onBack }) {
           <ReplacePhotosDialog industry={data.industry} people={people} onClose={() => setReplacing(false)}
             onStarted={(job) => { setReplacing(false); generation.drive(job); }}
             onEditProfile={() => { setReplacing(false); setProfiling(true); }} />
+        )}
+        {regenerating && (
+          <RegenerateDialog industry={data.industry} type={regenerating} items={items.filter((i) => i.type === regenerating)}
+            onClose={() => setRegenerating(null)}
+            onStarted={(job) => { setRegenerating(null); generation.drive(job); }}
+            onEditProfile={() => { setRegenerating(null); setProfiling(true); }} />
         )}
         {reviewing && (
           <ReviewPeopleDialog people={awaiting} assets={data.assets} onClose={() => setReviewing(false)}

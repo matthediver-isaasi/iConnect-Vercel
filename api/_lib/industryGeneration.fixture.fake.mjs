@@ -15,7 +15,7 @@ export function createFakeAi({ entry = (value) => value, down = () => false } = 
         return JSON.stringify({ organisationName: 'Quillbrook Institute', summary: 'An invented body for invented people.', tone: 'Warm' });
       }
       const count = Number(/exactly (\d+) item/.exec(user)[1]);
-      const label = /(?:of the type|existing|Keep this) "([^"]+)"/.exec(user)[1];
+      const label = /(?:of the type|existing|Keep this|Write one new) "([^"]+)"/.exec(user)[1];
       const type = CONTENT_TYPES.find((t) => t.label === label);
       const items = Array.from({ length: count }, () => {
         serial += 1;

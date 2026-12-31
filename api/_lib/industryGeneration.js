@@ -119,13 +119,34 @@ function planItem(item, parts) {
   return steps;
 }
 
+/**
+ * Every item in one section, written afresh in place: its library key stays, so
+ * content that links to it still does. People are new people, balanced against
+ * everyone in the other sections, so their photos are always drawn again.
+ */
+function planSection(items, type, withImages) {
+  const section = items.filter((item) => item.type === type)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const people = isPersonType(type) ? allocatePeople(items.filter((item) => item.type !== type), section.length) : null;
+  const images = Boolean(people) || withImages;
+  const base = (item) => ({ type, key: item.library_key, title: item.title, status: 'pending', attempts: 0 });
+  const text = section.map((item, i) => ({
+    ...base(item), id: `r${i + 1}`, kind: 'replace', keys: [item.library_key], revision: item.revision,
+    images, ...(people ? { appearance: people[i] } : {}),
+  }));
+  const pictures = images ? section.flatMap((item, i) => assetFields(type, 'image')
+    .map((field) => ({ ...base(item), after: `r${i + 1}`, kind: 'image', field: field.key })))
+    .map((step, i) => ({ ...step, id: `i${i + 1}` })) : [];
+  return [...text, ...pictures];
+}
+
 export function jobSummary(job) {
   const of = (status) => job.steps.filter((s) => s.status === status);
   const label = (s) => `${s.kind === 'image' ? 'Image for ' : ''}${s.title || contentType(s.type)?.plural || s.type}`;
   return {
     id: job.id, title: job.title, status: job.status, createdAt: job.created_at, createdBy: job.created_by_email,
     total: job.steps.length, finished: job.steps.filter((s) => !['pending', 'running'].includes(s.status)).length,
-    failed: of('failed').length, created: job.steps.reduce((sum, s) => sum + (s.created || 0), 0),
+    failed: of('failed').length, replaced: of('done').filter((s) => s.kind === 'replace').length, created: job.steps.reduce((sum, s) => sum + (s.created || 0), 0),
     errors: of('failed').map((s) => ({ step: s.id, label: label(s), message: s.error })),
   };
 }
@@ -194,6 +215,17 @@ async function startGeneration(db, body, by, ai) {
     if (!steps.length) refuse('No pictures are missing.');
     options.fillImages = true;
     title = `Add ${steps.length} missing ${steps.length === 1 ? 'image' : 'images'}`;
+  } else if (body.regenerateType !== undefined) {
+    const definition = contentType(body.regenerateType) || refuse('Choose a section.');
+    const section = items.filter((i) => i.type === definition.key);
+    if (!section.length) refuse('There is nothing in this section to regenerate.');
+    if (section.some((i) => i.status === 'active') && body.confirmOverwrite !== true) {
+      refuse('Some of these items are approved. Confirm that they may be replaced.', 409, 'CONFIRM_OVERWRITE');
+    }
+    options.regenerateType = definition.key;
+    options.confirmOverwrite = body.confirmOverwrite === true;
+    steps = planSection(items, definition.key, body.images === true);
+    title = `Regenerate all ${definition.plural.toLowerCase()}`;
   } else if (body.itemId !== undefined) {
     const item = items.find((i) => i.id === body.itemId) || refuse('That item no longer exists.', 404);
     // Active means approved.
@@ -328,7 +360,41 @@ async function rewrite(db, ai, { job, step, industry, items, by }) {
   return revision ? { status: 'done', title: item.title, revision } : failed(EDITED);
 }
 
+/** A new item in the place of an old one. Nothing changes unless it is usable. */
+async function replace(db, ai, { job, step, industry, items, by }) {
+  const target = items.find((i) => i.library_key === step.key);
+  if (!target) return failed('The item no longer exists');
+  if (target.revision !== step.revision) return failed(EDITED);
+  if (target.status === 'active' && !job.options.confirmOverwrite) return failed('The item is approved and was not overwritten');
+
+  const raw = await callProvider(db, ai, 'json', itemPrompt({
+    industry, items, guidance: job.options.guidance, type: step.type, count: 1, replacing: target,
+    people: step.appearance ? [step.appearance] : null,
+  }));
+  const entry = parseJson(raw)?.items?.[0];
+  if (!entry) return failed('The AI returned nothing usable');
+  // Links and package level stay. Old pictures go when new ones are coming.
+  const kept = contentType(step.type).fields
+    .filter((f) => f.kind === 'ref' || f.kind === 'refs' || (f.kind === 'asset' && f.assetKind === 'image' && !step.images))
+    .filter((f) => target.content[f.key] !== undefined)
+    .map((f) => [f.key, target.content[f.key]]);
+  const { item, needsDocument, error } = readGenerated(entry, {
+    type: step.type, existing: items.filter((i) => i.id !== target.id), ownName: industry.story_profile.organisationName,
+    keep: { content: Object.fromEntries(kept), min_level: target.min_level }, appearance: step.appearance || null,
+  });
+  if (error) return failed(error);
+  for (const fieldKey of needsDocument) {
+    item.content[fieldKey] = await makeDocument(db, { industry, title: item.title, document: entry.document, by });
+    if (!item.content[fieldKey]) return failed('The AI did not return a document');
+  }
+  const { type: _type, ...patch } = stored(item);
+  const revision = await saveOver(db, target, { ...patch, status: 'inactive', creation_method: 'ai' }, by);
+  return revision ? { status: 'done', title: item.title, revision } : failed(EDITED);
+}
+
 async function illustrate(db, ai, { job, step, industry, items, by }) {
+  // An item that was not replaced keeps the picture it has.
+  if (step.after && job.steps.find((s) => s.id === step.after)?.status !== 'done') return { status: 'skipped' };
   let item = items.find((i) => i.library_key === step.key);
   if (!item) return { status: 'skipped' };
   // Why the picture may not be attached, judged on the item as it is now.
@@ -359,7 +425,7 @@ async function illustrate(db, ai, { job, step, industry, items, by }) {
   return failed(EDITED);
 }
 
-const RUNNERS = { text: writeText, rewrite, image: illustrate };
+const RUNNERS = { text: writeText, rewrite, replace, image: illustrate };
 
 /** Do the next step of a run. The client calls this until the run stops. */
 async function runGeneration(db, body, by, ai) {
