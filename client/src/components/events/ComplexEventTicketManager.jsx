@@ -15,6 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "sonner";
 import TicketValidDaysControl from "@/components/events/TicketValidDaysControl";
+import { ticketHeadingPrice } from "@/lib/ticketHeadingPrice";
 import { ticketDayWarnings, ticketDaysLabel } from "../../../../shared/complexTicketSessionScope.js";
 import {
   Ticket,
@@ -249,7 +250,7 @@ export default function ComplexEventTicketManager({
                     )}
                   </div>
                   <div className="flex items-center gap-2 text-sm text-slate-500">
-                    <span>{ticket.is_free ? 'Free' : `£${ticket.price || "0.00"}`}</span>
+                    <span>{ticketHeadingPrice(ticket, { isGroupLimited: false })}</span>
                     <span className="text-slate-300">|</span>
                     <span className="flex items-center gap-1">
                       <Users className="h-3 w-3" />
