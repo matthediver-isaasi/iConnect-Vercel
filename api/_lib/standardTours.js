@@ -22,11 +22,8 @@ export function createToursHandler({ db, getContext, isAdmin, getSession, getAcc
         return res.status(401).json({ error: 'Authentication required' });
       }
       // A member preview never shows or records anything.
-      if ((await getSession(req))?.data?.isMasquerading) {
-        return req.method === 'GET'
-          ? res.status(200).json({ tours: [], seen: {} })
-          : res.status(403).json({ error: 'Return to admin first' });
-      }
+      const previewing = (await getSession(req))?.data?.isMasquerading;
+      if (req.method === 'POST' && previewing) return res.status(403).json({ error: 'Return to admin first' });
 
       if (req.method === 'POST') {
         const { tour: key, status } = req.body || {};
@@ -44,14 +41,16 @@ export function createToursHandler({ db, getContext, isAdmin, getSession, getAcc
       }
 
       const area = req.query?.area === 'admin' ? 'admin' : 'portal';
-      const none = { tours: [], seen: {} };
-      const admin = await isAdmin(ctx);
-      if (area === 'admin' && !admin) return res.status(200).json(none);
       // Only self-serve workspaces; established ones are left exactly as they are.
       const { data: tenant, error: tenantError } = await db.from('tenant')
         .select('onboarding_data').eq('id', ctx.tenantId).maybeSingle();
       if (tenantError) throw tenantError;
-      if (!tenant?.onboarding_data?.getting_started?.enabled_at) return res.status(200).json(none);
+      // `guided` also tells pages to hide the older Page Tour button.
+      const guided = Boolean(tenant?.onboarding_data?.getting_started?.enabled_at);
+      const none = { tours: [], seen: {}, guided };
+      if (!guided || previewing) return res.status(200).json(none);
+      const admin = await isAdmin(ctx);
+      if (area === 'admin' && !admin) return res.status(200).json(none);
 
       const { data: rows, error } = await db.from(TABLE).select('tour_key, version')
         .eq('tenant_id', ctx.tenantId).in('person_key', people);
@@ -59,7 +58,7 @@ export function createToursHandler({ db, getContext, isAdmin, getSession, getAcc
       const seen = {};
       for (const row of rows || []) seen[row.tour_key] = Math.max(seen[row.tour_key] || 0, row.version);
       const access = await getAccess(ctx.tenantId);
-      return res.status(200).json({ tours: toursFor(area, access, undefined, { admin }), seen });
+      return res.status(200).json({ tours: toursFor(area, access, undefined, { admin }), seen, guided });
     } catch (error) {
       console.warn('[tours] failed:', error.message);
       return res.status(503).json({ error: 'Tours are unavailable just now' });

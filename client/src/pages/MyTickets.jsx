@@ -469,7 +469,7 @@ export default function MyTicketsPage({ hasBanner }) {
   };
 
   return (
-    <div className="min-h-screen p-4 md:p-8">
+    <div className="min-h-screen p-4 md:p-8" data-tour={isLoading ? undefined : "tickets-ready"}>
       {showTour && shouldShowTours && (
         <PageTour
           tourGroupName="MyTickets"
@@ -500,7 +500,7 @@ export default function MyTicketsPage({ hasBanner }) {
 
         {!isLoading && nonTbcTickets.length > 0 && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6">
-            <div className="relative flex-1">
+            <div className="relative flex-1" data-tour="tickets-search">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search by event, location, reference..."
@@ -545,7 +545,7 @@ export default function MyTicketsPage({ hasBanner }) {
             ))}
           </div>
         ) : nonTbcTickets.length === 0 ? (
-          <Card className="border-slate-200 shadow-sm">
+          <Card className="border-slate-200 shadow-sm" data-tour="tickets-empty">
             <CardContent className="p-12 text-center">
               <Ticket className="w-16 h-16 text-slate-300 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-slate-900 mb-2">
@@ -597,6 +597,7 @@ export default function MyTicketsPage({ hasBanner }) {
                 <Card
                   key={ticket.id}
                   id={index === 0 ? "first-my-ticket-card" : undefined}
+                  data-tour="ticket-card"
                   className={`border-slate-200 shadow-sm hover:shadow-md transition-shadow ${
                     isCancelled ? 'opacity-75 border-red-300 bg-red-50/30' : ''
                   }`}

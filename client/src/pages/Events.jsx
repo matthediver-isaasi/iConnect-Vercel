@@ -1416,7 +1416,7 @@ export default function EventsPage({
   };
 
   return (
-    <div className="min-h-screen p-4 md:p-8">
+    <div className="min-h-screen p-4 md:p-8" data-tour={isLoading ? undefined : "events-ready"}>
       {showTour && shouldShowTours && (
         <PageTour
           tourGroupName="Events"
@@ -1448,7 +1448,7 @@ export default function EventsPage({
         {!resolvedIsFeatureExcluded('events.browse-events.search-filters') && (
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
             <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
+              <div className="flex-1 relative" data-tour="events-search">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
                 <Input
                   placeholder="Search events by name, description or location..."
@@ -1942,7 +1942,7 @@ export default function EventsPage({
             ) : (
               <>
               {featuredEvents.length > 0 && (
-                <div className="mb-6 rounded-lg p-4 -mx-[10px]" style={featuredBgStyle} data-testid="card-featured-events">
+                <div className="mb-6 rounded-lg p-4 -mx-[10px]" style={featuredBgStyle} data-testid="card-featured-events" data-tour="events-featured">
                   <div className="flex items-center gap-2 mb-4">
                     <Star
                       className={featuredHeaderIconColor ? "h-5 w-5" : "h-5 w-5 text-warning"}
@@ -2322,7 +2322,7 @@ export default function EventsPage({
                   </div>
                 </div>
               )}
-              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
+              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6" data-tour="events-list">
                 {filteredEvents.map((event, eventIndex) => {
                   // Full-width banner injected above the first TBC event,
                   // demarking the pre-registration section.

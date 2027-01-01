@@ -103,7 +103,7 @@ export default function DashboardPage() {
         style={isAesp ? { background: "linear-gradient(135deg, #174A3A 0%, #0F3328 100%)" } : undefined}
       >
         <div className="max-w-7xl mx-auto">
-          <div className="max-w-3xl">
+          <div className="max-w-3xl" data-tour="dashboard-welcome">
             <h1 className="text-4xl md:text-5xl font-bold mb-4">
               Welcome back, {memberInfo.first_name}!
             </h1>
@@ -237,7 +237,7 @@ export default function DashboardPage() {
       {/* Features Grid */}
       <div className="max-w-7xl mx-auto px-4 md:px-8 pb-12">
         <h2 className={`text-3xl font-bold mb-8 ${isAesp ? "text-[#11382C]" : "text-slate-900"}`}>Portal Features</h2>
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid md:grid-cols-2 gap-6" data-tour="dashboard-features">
           {features.map((feature, index) => {
             const Icon = feature.icon;
             const colors = colorClasses[feature.color];

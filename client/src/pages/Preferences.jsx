@@ -1728,7 +1728,7 @@ export default function PreferencesPage() {
       case 'profile_information':
         return (
           <Card key="profile_information" className="border-slate-200 shadow-sm">
-            <CardHeader>
+            <CardHeader data-tour="profile-details">
               <CardTitle>My Information</CardTitle>
               <CardDescription>
                 {sessionMember?.handle ? `@${sessionMember.handle}` : 'Update your personal details'}
@@ -1736,7 +1736,7 @@ export default function PreferencesPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {isFieldVisible('profile_photo_url') && (
-                <div className="space-y-2">
+                <div className="space-y-2" data-tour="profile-photo">
                   <Label>Profile Photo</Label>
                   <div className="flex items-center gap-4">
                     <div className="w-24 h-24 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden border-2 border-slate-200">
@@ -1922,7 +1922,7 @@ export default function PreferencesPage() {
               )}
 
               {isFieldVisible('show_in_directory') && !isFeatureExcluded('user.about-me.show-in-directory') && (
-                <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200" data-tour="profile-directory">
                   <div className="flex-1">
                     <Label htmlFor="show-in-directory" className="cursor-pointer">
                       Show in Member Directory

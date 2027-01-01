@@ -43,12 +43,15 @@ test('only self-serve workspaces, signed-in people and administrators get tours'
   assert.equal((await call(fakeDb(), { method: 'GET' }, { ctx: { isAuthenticated: false } })).statusCode, 401);
   assert.deepEqual((await call(fakeDb({ tenant: { onboarding_data: {} } }), { method: 'GET' })).body.tours, []);
   assert.deepEqual((await call(fakeDb(), { method: 'GET', query: { area: 'admin' } }, { admin: false })).body.tours, []);
-  assert.deepEqual((await call(fakeDb(), { method: 'GET' }, { session: { isMasquerading: true } })).body.tours, []);
+  const preview = (await call(fakeDb(), { method: 'GET' }, { session: { isMasquerading: true } })).body;
+  assert.deepEqual([preview.tours, preview.guided], [[], true]);
+  assert.equal((await call(fakeDb({ tenant: { onboarding_data: {} } }), { method: 'GET' })).body.guided, false);
 });
 
 test('page tours are for administrators and belong to one page', async () => {
   const member = (await call(fakeDb(), { method: 'GET' }, { admin: false })).body.tours;
-  assert.deepEqual(member.map((tour) => tour.key), ['portal-welcome']);
+  assert.ok(member.every((tour) => !tour.admin));
+  assert.ok(member.some((tour) => tour.key === 'my-tickets'));
   const admin = (await call(fakeDb(), { method: 'GET' })).body.tours;
   assert.ok(admin.some((tour) => tour.key === 'members'));
   assert.equal(tourForPath('/CreateEvent?x=1').key, 'create-event');
@@ -79,7 +82,7 @@ test('every tour target is still marked in the app', () => {
     .map((name) => readFileSync(new URL(name, root), 'utf8')).join('\n');
   for (const tour of STANDARD_TOURS) {
     for (const name of [...tour.steps.flatMap((step) => step.targets || []), ...(tour.waitFor ? [tour.waitFor] : [])]) {
-      assert.ok(source.includes(`data-tour="${name}"`), `${tour.key}: nothing is marked data-tour="${name}"`);
+      assert.ok(new RegExp(`data-tour=(\\{[^}]*)?"${name}"`).test(source), `${tour.key}: nothing is marked data-tour="${name}"`);
     }
   }
 });
