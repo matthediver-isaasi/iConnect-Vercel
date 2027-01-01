@@ -12,6 +12,7 @@ export default defineConfig({
   testMatch: [
     "task-6680-editor-parity.spec.mjs",
     "create-event-ticket-expansion.spec.mjs",
+    "edit-event-ticket-expansion.spec.mjs",
     "task-4575-editor-routes.spec.mjs",
     "task-4813-cpd-email-editors.spec.mjs",
     "internal-event-types-editors.spec.mjs",
