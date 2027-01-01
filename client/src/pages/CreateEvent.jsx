@@ -2605,7 +2605,7 @@ export default function CreateEvent() {
                                 Group ({ticket.group_size || '?'})
                               </Badge>
                             )}
-                            {ticket.early_bird_enabled && ticket.early_bird_price && (
+                            {!isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_price && (
                               <Badge variant="outline" className="text-xs bg-warning/10 text-warning border-warning/30">
                                 <Bird className="h-3 w-3 mr-1" />
                                 Early Bird £{ticket.early_bird_price}
