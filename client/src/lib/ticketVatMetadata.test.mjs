@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { ticketConfirmation, serializeTicketConfirmation } from '../../../shared/ticketConfirmation.js';
 import { preserveTicketVatMetadata } from './ticketVatMetadata.mjs';
+import { ticketMemberPolicy } from '../utils/publicTicketMembers.js';
+import { ticketDayFormState, serializeTicketDays } from './complexTicketDays.js';
+import { ticketEarlyBirdValues } from './ticketEarlyBird.js';
 
 const sources = Object.fromEntries([
   ['create', '../pages/CreateEvent.jsx'],
@@ -23,6 +27,12 @@ function expression(source, start, end) {
 
 const context = {
   preserveTicketVatMetadata,
+  ticketConfirmation,
+  serializeTicketConfirmation,
+  ticketMemberPolicy,
+  ticketDayFormState,
+  serializeTicketDays,
+  ticketEarlyBirdValues,
   hydrateTicketRelease: () => ({}),
   serializeTicketRelease: () => ({}),
   generateId: () => 'fixture-ticket',
