@@ -2056,6 +2056,7 @@ useEffect(() => {
     }
   };
 
+  const checkedOrganizationId = useRef(null);
   const fetchOrganizationInfo = async (orgId, forceRefresh = false) => {
     if (!orgId) return;
     
@@ -2070,7 +2071,8 @@ useEffect(() => {
             if (!organizationInfo || organizationInfo.id !== parsed.id) {
               setOrganizationInfo(parsed);
             }
-            return;
+            // Shown at once, then checked once per page load: it may have been renamed.
+            if (checkedOrganizationId.current === orgId) return;
           } else {
             // Cached org doesn't match member's org - clear it
             console.log('[Layout] Cached organization mismatch, clearing cache');
@@ -2083,6 +2085,7 @@ useEffect(() => {
       }
     }
 
+    checkedOrganizationId.current = orgId;
     try {
       console.log('[Layout] Fetching organization from API (forceRefresh:', forceRefresh, ')');
       const orgs = await base44.entities.Organization.list({ filter: { id: orgId } });
@@ -3268,7 +3271,7 @@ useEffect(() => {
               {hasNavSwitch && <PortalNavModeSwitch mode={navMode} onChange={chooseNavMode} />}
               {navV2 && <PortalNavFinder memberItems={filteredNavigationItems} adminItems={filteredAdminNavigationItems} />}
               <ShowMeAroundButton area="portal" viewer={tourViewer} enabled={toursEnabled}
-                className="mb-3 w-full justify-start group-data-[collapsible=icon]:hidden" />
+                className="mb-3 w-full shrink-0 justify-start group-data-[collapsible=icon]:hidden" />
 
               {/* Only show organization info for regular members - hidden when sidebar is collapsed */}
               {memberInfo && !memberInfo.is_team_member && organizationInfo && (

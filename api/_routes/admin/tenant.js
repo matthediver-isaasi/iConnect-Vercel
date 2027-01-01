@@ -1,4 +1,5 @@
 import { getSessionTenantUser } from '../../_lib/session.js';
+import { renameOwnOrganisation } from '../../_lib/workspaceRename.js';
 import { supabase } from '../../_lib/database.js';
 import { clearTenantCache } from '../../_lib/tenantResolver.js';
 import { clearTenantEmailCache } from '../../_lib/emailService.js';
@@ -166,6 +167,12 @@ export default async function handler(req, res) {
 
       updates.updated_at = new Date().toISOString();
 
+      let previous = null;
+      if (typeof updates.name === 'string') {
+        ({ data: previous } = await supabase.from('tenant')
+          .select('name, onboarding_data').eq('id', tenantId).single());
+      }
+
       const { data: tenant, error } = await supabase
         .from('tenant')
         .update(updates)
@@ -177,6 +184,8 @@ export default async function handler(req, res) {
         console.error('[Admin] Update tenant error:', error);
         return res.status(500).json({ error: 'Failed to update workspace' });
       }
+
+      await renameOwnOrganisation(supabase, tenantId, previous, updates.name);
 
       // Clear tenant cache so updated settings take effect immediately
       if (tenant.slug) {

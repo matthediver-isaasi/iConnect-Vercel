@@ -244,8 +244,8 @@ test('admin PATCH merges assistant fields, preserves unrelated nested settings a
     },
   };
   const handler = new Function('getSessionTenantUser', 'supabase', 'clearTenantCache',
-    'clearTenantEmailCache', 'validateMemberAiAssistant', `${source}\nreturn handler;`)(
-      async () => state.user, db, () => {}, () => {}, validateMemberAiAssistant);
+    'clearTenantEmailCache', 'validateMemberAiAssistant', 'renameOwnOrganisation', `${source}\nreturn handler;`)(
+      async () => state.user, db, () => {}, () => {}, validateMemberAiAssistant, async () => {});
   const patch = async settings => {
     state.updated = null;
     const res = response();
