@@ -1814,7 +1814,7 @@ export default function EditEvent() {
           }
         }
 
-        const earlyBirdError = validateTicketEarlyBird(ticket);
+        const earlyBirdError = !isGroupLimited && !ticket.is_free && validateTicketEarlyBird(ticket);
         if (earlyBirdError) {
           failValidation('tickets', earlyBirdError);
           return;
@@ -1994,9 +1994,9 @@ export default function EditEvent() {
           is_group_ticket: isGroupLimited ? false : (ticket.is_group_ticket || false),
           group_size: !isGroupLimited && ticket.is_group_ticket && ticket.group_size ? parseInt(ticket.group_size) : null,
           group_cutoff_date: !isGroupLimited && ticket.is_group_ticket && ticket.group_cutoff_date ? ticket.group_cutoff_date : null,
-          early_bird_enabled: isGroupLimited ? false : (ticket.early_bird_enabled || false),
-          early_bird_price: !isGroupLimited && ticket.early_bird_enabled && ticket.early_bird_price ? parseFloat(ticket.early_bird_price) : null,
-          early_bird_deadline: !isGroupLimited && ticket.early_bird_enabled && ticket.early_bird_deadline ? ticket.early_bird_deadline : null
+          early_bird_enabled: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled === true,
+          early_bird_price: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_price ? parseFloat(ticket.early_bird_price) : null,
+          early_bird_deadline: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_deadline ? ticket.early_bird_deadline : null
         };
 
         if (!isGroupLimited && ticket.offer_type === "bogo") {
