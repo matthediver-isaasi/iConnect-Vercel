@@ -106,6 +106,12 @@ const simpleEvent = {
   }] },
 };
 
+const complexTicket = {
+  id: "complex-ticket-task4575", complex_event_id: "complex-task4575", name: "Public pass",
+  price: 250, is_free: false, visibility_mode: "members_and_public", role_ids: [],
+  linked_track_ids: [], all_tracks: true, is_unlimited_tickets: true, display_order: 0,
+};
+
 const complexEvent = {
   id: "complex-task4575", title: "Complex public PO fixture", slug: "complex-public-po-fixture",
   summary: "Fixture", description: "Fixture", status: "published", event_state: "active",
@@ -114,14 +120,14 @@ const complexEvent = {
   pricing_config: {},
 };
 
-async function mountEditor(page, mode) {
+async function mountEditor(page, mode, { event = {}, tickets = [complexTicket], query = "" } = {}) {
   // Nothing but the fixture document may leave the browser.
   await page.route("**/*", route => route.abort("blockedbyclient"));
   await page.route("**/__task4575-editor-fixture", route => route.fulfill({
     status: 200, contentType: "text/html", body: '<html><body><div id="root"></div></body></html>',
   }));
   await page.goto("/__task4575-editor-fixture");
-  await page.evaluate(({ mode, simple, complex }) => {
+  await page.evaluate(({ mode, simple, complex, tickets, query }) => {
     const state = {
       mode, simple: structuredClone(simple), complex: structuredClone(complex), writes: [],
     };
@@ -147,11 +153,7 @@ async function mountEditor(page, mode) {
           list: async () => [structuredClone(state.complex)],
         };
         if (name === "ComplexEventTicketClass") return {
-          list: async () => [{
-            id: "complex-ticket-task4575", complex_event_id: state.complex.id, name: "Public pass",
-            price: 250, is_free: false, visibility_mode: "members_and_public", role_ids: [],
-            linked_track_ids: [], all_tracks: true, is_unlimited_tickets: true, display_order: 0,
-          }],
+          list: async () => structuredClone(tickets),
           create: async body => ({ id: "complex-ticket-task4575", ...body }),
           update: async (_id, body) => ({ id: "complex-ticket-task4575", ...body }),
           delete: async () => ({}),
@@ -171,8 +173,8 @@ async function mountEditor(page, mode) {
       });
     };
     window.__guardFakes();
-    history.replaceState({}, "", mode === "simple" ? "/EditEvent?id=simple-task4575" : "/CreateComplexEvent?id=complex-task4575");
-  }, { mode, simple: simpleEvent, complex: complexEvent });
+    history.replaceState({}, "", mode === "simple" ? "/EditEvent?id=simple-task4575" : `/CreateComplexEvent?id=complex-task4575${query}`);
+  }, { mode, simple: simpleEvent, complex: { ...complexEvent, ...event }, tickets, query });
   await page.addScriptTag({ content: editorScript });
 }
 
@@ -203,3 +205,27 @@ test("complex actual editor defaults off, saves on, and reloads persisted fixtur
   await page.getByTestId("fixture-remount-editor").click();
   await expect(page.getByTestId("switch-allow-public-invoice-po")).toBeChecked();
 });
+
+// Saved tickets can still hold early bird data after being made free, or on a
+// group event, so only the heading rule keeps the price off these headings.
+const earlyBirdTicket = { ...complexTicket,
+  early_bird_enabled: true, early_bird_price: 40, early_bird_deadline: "2099-01-02T10:00" };
+const ticketHeading = (page, name) => page.locator('[data-testid^="ticket-header-"]').filter({ hasText: name });
+
+test("complex editor shows the early bird heading price on paid tickets but not free ones", async ({ page }) => {
+  await mountEditor(page, "complex", { tickets: [
+    { ...earlyBirdTicket, name: "Paid pass" },
+    { ...earlyBirdTicket, id: "free-ticket-task4575", name: "Free pass", price: 0, is_free: true, display_order: 1 },
+  ] });
+  await expect(ticketHeading(page, "Paid pass")).toContainText("Early Bird £40");
+  await expect(ticketHeading(page, "Free pass")).toContainText("Free");
+  await expect(ticketHeading(page, "Free pass")).not.toContainText("Early Bird");
+});
+
+for (const [name, query] of [["saved group event", ""], ["group event route", "&group_event=1&group_id=g1"]]) {
+  test(`complex editor shows no early bird heading price on a ${name}`, async ({ page }) => {
+    await mountEditor(page, "complex", { event: { member_group_id: "g1" }, tickets: [earlyBirdTicket], query });
+    await expect(ticketHeading(page, "Public pass")).toContainText("Free");
+    await expect(ticketHeading(page, "Public pass")).not.toContainText("Early Bird");
+  });
+}
