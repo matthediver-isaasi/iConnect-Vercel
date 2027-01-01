@@ -1,7 +1,7 @@
 import { platformDomain } from "@shared/platformHost.js";
 import { trackSalesEvent } from "@/lib/salesEvents";
 import { ICONNECT_BRAND, ICONNECT_LOGO } from "@/lib/iconnectBrand";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,45 +14,55 @@ export default function SignupVerify() {
   const token = params.get("token");
   const email = params.get("email");
   const level = params.get("level");
-  const [state, setState] = useState("loading");
-  const [error, setError] = useState("");
+  const incomplete = !token || !email;
+  const [state, setState] = useState(incomplete ? "error" : "confirm");
+  const [error, setError] = useState(incomplete ? "This verification link is missing required information." : "");
   const [tenant, setTenant] = useState(null);
+  const submitted = useRef(false);
 
-  useEffect(() => {
-    if (!token || !email) {
-      setState("error");
-      setError("This verification link is missing required information.");
-      return;
-    }
-    (async () => {
-      try {
-        const resp = await fetch("/api/public/signup-verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ token, email, level: level || undefined }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-          setState("error");
-          setError(data.error || "Verification failed.");
-          return;
-        }
-        setTenant(data.tenant);
-        setState("success");
-        trackSalesEvent("signup_completed");
-      } catch (err) {
+  // Only ever called from the button: email scanners open links, and loading
+  // this page must not use up the one-time link or create a workspace.
+  const verify = async () => {
+    if (submitted.current) return;
+    submitted.current = true;
+    setState("loading");
+    try {
+      const resp = await fetch("/api/public/signup-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ token, email, level: level || undefined }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
         setState("error");
-        setError("Network error. Please try again.");
+        setError(data.error || "Verification failed.");
+        return;
       }
-    })();
-  }, [token, email, level]);
+      setTenant(data.tenant);
+      setState("success");
+      trackSalesEvent("signup_completed");
+    } catch (err) {
+      setState("error");
+      setError("Network error. Please try again.");
+    }
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4" style={ICONNECT_BRAND}>
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
           <img src={ICONNECT_LOGO} alt="iConnect" className="mx-auto mb-2 h-14 w-14" />
+          {state === "confirm" && (
+            <>
+              <CardTitle className="mt-4">Verify your email</CardTitle>
+              <CardDescription>
+                You're verifying{" "}
+                <strong className="break-all text-foreground" data-testid="text-verify-email">{email}</strong>.
+                Your workspace is created when you press the button below.
+              </CardDescription>
+            </>
+          )}
           {state === "loading" && (
             <>
               <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
@@ -93,6 +103,16 @@ export default function SignupVerify() {
           )}
         </CardContent>
         <CardFooter>
+          {state === "confirm" && (
+            <Button
+              type="button"
+              className="h-auto min-h-11 w-full whitespace-normal"
+              data-testid="button-verify-create-workspace"
+              onClick={verify}
+            >
+              Verify my email &amp; create my workspace
+            </Button>
+          )}
           {state === "success" && tenant && (
             <Button
               className="w-full"

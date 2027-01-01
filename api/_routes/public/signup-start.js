@@ -21,6 +21,7 @@ import { verifyCaptcha } from '../../_lib/captcha.js';
 import { LEVEL_CODES } from '../../_lib/packageRequest.js';
 import { checkSignupRateLimit, extractClientIp } from '../../_lib/signupRateLimit.js';
 import { validateProvisionInput, checkSlugAvailability } from '../../_lib/provisionTenantService.js';
+import { buildTrialVerificationEmail } from '../../_lib/trialVerificationEmail.js';
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -94,22 +95,15 @@ export default async function handler(req, res) {
 
   const verifyUrl = `${appBaseUrl(req)}/signup-verify?token=${encodeURIComponent(verificationToken)}&email=${encodeURIComponent(adminEmail.toLowerCase())}${LEVEL_CODES.includes(level) ? `&level=${level}` : ''}`;
   try {
-    // Signup verification is a platform→prospective-owner system message —
-    // there isn't even a tenant yet — so always send from mail.iconn.app.
-    await sendEmail({
+    await sendEmail(buildTrialVerificationEmail({
       to: adminEmail,
-      subject: `Verify your email to finish creating ${tenantName}`,
-      html: `
-        <p>Hi ${adminFirstName},</p>
-        <p>Click the link below to verify your email and finish creating your workspace
-        <strong>${tenantName}</strong> at <code>${slug}.${requestPlatformDomain(req, process.env.APP_DOMAIN || 'iconn.app')}</code>:</p>
-        <p><a href="${verifyUrl}">Verify and create my workspace</a></p>
-        <p>This link expires in 1 hour. If you didn't request this, you can ignore this email.</p>
-      `,
-      text: `Verify your email to finish creating ${tenantName}: ${verifyUrl}\n\nThis link expires in 1 hour.`,
-      skipFooter: true,
-      systemEmail: true,
-    });
+      firstName: adminFirstName,
+      workspaceName: tenantName,
+      slug,
+      workspaceHostname: `${slug}.${requestPlatformDomain(req, process.env.APP_DOMAIN || 'iconn.app')}`,
+      verifyUrl,
+      ttlMs: TOKEN_TTL_MS,
+    }));
   } catch (err) {
     console.error('[signup-start] email send error:', err.message);
     // Don't fail the request — the row exists and admins can re-request via signup-start again

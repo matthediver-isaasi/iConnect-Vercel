@@ -360,7 +360,7 @@ export function mailgunSuccessMetadata(
 // domain and skip tenant-domain resolution entirely, regardless of tenantId.
 // Tenant→member messages (welcomes, reminders, campaigns, form notifications)
 // continue to resolve off tenantId as before.
-export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bcc, skipFooter = false, tenantId = null, contentWidth = null, enableTracking = false, disableTracking = false, unsubscribeUrl = null, campaignPreferences = null, attachments = null, testMode = false, systemEmail = false, inboxDelivery = null, deadlineAt = null, campaignDeadlineAt = null, resolveTransactionalPreferences = true, includeRenderedContent = false, confidentialDiagnostics = false, funnelReceipt = null, eventEmailDelivery = null, registrantSurveyDelivery = null }, dependencies = {}) {
+export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bcc, skipFooter = false, tenantId = null, contentWidth = null, enableTracking = false, disableTracking = false, unsubscribeUrl = null, campaignPreferences = null, attachments = null, testMode = false, systemEmail = false, inboxDelivery = null, deadlineAt = null, campaignDeadlineAt = null, resolveTransactionalPreferences = true, includeRenderedContent = false, confidentialDiagnostics = false, funnelReceipt = null, eventEmailDelivery = null, registrantSurveyDelivery = null, systemSenderName = null }, dependencies = {}) {
   if (deadlineAt && deadlineAt - Date.now() < MAILGUN_TIMEOUT_MS) {
     return { success: false, error: 'Worker deadline exhausted before Mailgun delivery' };
   }
@@ -408,7 +408,12 @@ export async function sendEmail({ to, subject, html, text, from, replyTo, cc, bc
     // be a per-deployment tenant address for non-system sends). Do not look
     // up the tenant config — the rule is mechanical, not heuristic. Any
     // caller-provided `from` is also ignored for system emails.
-    fromAddress = PLATFORM_SYSTEM_FROM;
+    // The one exception is the display name: a system email may present the
+    // product's own name, but the address is always the platform's.
+    const senderName = String(systemSenderName || '').replace(/[\r\n"\\<>]/g, '').trim();
+    fromAddress = senderName
+      ? PLATFORM_SYSTEM_FROM.replace(/^[^<]*/, () => `${senderName} `)
+      : PLATFORM_SYSTEM_FROM;
     console.log(`[Email Service] systemEmail=true → forcing platform domain: ${domain}, from: ${fromAddress}`);
   } else {
     const sender = await resolveDefaultSender(tenantId, dependencies);
