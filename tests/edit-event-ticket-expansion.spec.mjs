@@ -66,7 +66,8 @@ test.beforeAll(async () => {
   script = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 });
 
-async function mount(page) {
+// Writes are rejected unless a test opts into saving the event.
+async function mount(page, { event = savedEvent, saves = false } = {}) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const url = 'http://edit-event.fixture/EditEvent?id=saved-event';
@@ -74,23 +75,43 @@ async function mount(page) {
     ? route.fulfill({ contentType: 'text/html', body: '<html><body><div id="root"></div></body></html>' })
     : route.abort());
   await page.goto(url);
-  await page.evaluate(event => {
+  await page.evaluate(({ event, saves }) => {
     const unexpected = [];
+    const updates = [];
+    let stored = event;
+    let reads = 0;
     const reject = description => { unexpected.push(description); throw new Error(description); };
     window.fixture = {
-      unexpected,
+      unexpected, updates, reads: () => reads,
       base44: {
         entities: new Proxy({}, { get: (_, entity) => ({
           list: async () => [], listAll: async () => [], filter: async () => [],
-          get: async () => entity === 'Event' ? structuredClone(event) : null,
+          get: async () => entity === 'Event' ? (reads++, structuredClone(stored)) : null,
           create: () => reject(`Unexpected create ${entity}`),
-          update: () => reject(`Unexpected update ${entity}`),
+          update: async (id, body) => {
+            if (!saves || entity !== 'Event' || id !== stored.id) return reject(`Unexpected update ${entity}`);
+            updates.push(structuredClone(body));
+            stored = { ...stored, ...structuredClone(body) };
+            return structuredClone(stored);
+          },
           delete: () => reject(`Unexpected delete ${entity}`),
         }) }),
         functions: { invoke: name => reject(`Unexpected function ${name}`) },
       },
     };
     window.fetch = async (request, options = {}) => {
+      const saveReplies = {
+        'POST /api/events/check-clashes': { hasClashes: false, clashes: [] },
+        'POST /api/admin/speaker-awards/reconcile': {},
+        'PUT /api/admin/event-registration-communication': {},
+        'PUT /api/admin/event-cpd-badge-rules': {},
+        'PUT /api/admin/event-cpd-points-rules': {},
+        'PUT /api/admin/event-cpd-certificate-rules': {},
+      };
+      const saveReply = saveReplies[`${options.method} ${String(request).split('?')[0]}`];
+      if (saves && saveReply) {
+        return new Response(JSON.stringify(saveReply), { headers: { 'Content-Type': 'application/json' } });
+      }
       if ((options.method || 'GET') !== 'GET') return reject(`Unexpected write ${request}`);
       const responses = {
         '/api/functions/get-current-tenant': { tenant: { slug: 'fixture' } },
@@ -117,7 +138,7 @@ async function mount(page) {
     };
     window.fixture.base44 = window.__guardBase44(window.fixture.base44);
     window.__guardFakes();
-  }, savedEvent);
+  }, { event, saves });
   await page.addScriptTag({ content: script });
   return async () => {
     await expect(page.getByText('Unable to load this page', { exact: true })).toHaveCount(0);
@@ -172,3 +193,43 @@ for (const { kind, id, name, heading, price } of [
     await assertHealthy();
   });
 }
+
+test('saving an existing event keeps name, price and free or paid changes', async ({ page }) => {
+  const untouched = {
+    ...ticket, id: 'untouched', name: 'Supporter place', price: 80, is_unlimited_tickets: false, available_count: 25,
+    early_bird_enabled: true, early_bird_price: 60, early_bird_deadline: '2099-01-02T10:00',
+  };
+  const event = { ...savedEvent, pricing_config: {
+    ticket_classes: [...savedEvent.pricing_config.ticket_classes, untouched],
+  } };
+  const assertHealthy = await mount(page, { event, saves: true });
+  await page.getByTestId('button-tab-tickets').click();
+  const panel = page.getByRole('tabpanel', { name: 'Tickets' });
+  const field = (testId, id) => panel.getByTestId(`${testId}-${id}`);
+
+  // Free to paid. The first ticket starts open.
+  await field('switch-free', 'free').click();
+  await expect(field('switch-free', 'free')).not.toBeChecked();
+  await field('input-ticket-name', 'free').fill('Workshop place');
+  await field('input-ticket-price', 'free').fill('35.5');
+
+  // Paid to free.
+  await panel.getByText('Full place', { exact: true }).click();
+  await field('switch-free', 'paid').click();
+  await expect(field('switch-free', 'paid')).toBeChecked();
+
+  const reads = await page.evaluate(() => window.fixture.reads());
+  await page.getByTestId('button-save-event').click();
+  // The editor reads the event again once its post-save work has finished.
+  await expect.poll(() => page.evaluate(() => window.fixture.reads())).toBeGreaterThan(reads);
+  const updates = await page.evaluate(() => window.fixture.updates);
+  expect(updates).toHaveLength(1);
+  const { ticket_classes: saved, ticket_price } = updates[0].pricing_config;
+  expect(saved.map(item => item.id)).toEqual(['free', 'paid', 'untouched']);
+  expect(saved[0]).toMatchObject({ name: 'Workshop place', price: 35.5, is_free: false, is_default: true });
+  expect(saved[1]).toMatchObject({ name: 'Full place', price: 0, is_free: true, available_count: 40 });
+  expect(saved[2]).toMatchObject({ ...untouched, is_free: false });
+  // The legacy single price follows the default ticket.
+  expect(ticket_price).toBe(35.5);
+  await assertHealthy();
+});
