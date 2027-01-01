@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./helpers/editorFakeGuard.mjs";
 import { build } from "esbuild";
 import path from "node:path";
 import fs from "node:fs";
@@ -191,6 +191,7 @@ async function mountEditor(page, surface, { config = emptyConfig(), emailTemplat
       functions: { invoke: async () => ({ data: { success: true } }) },
       integrations: { Core: { UploadFile: async () => ({ file_url: "" }) } },
     };
+    state.base44 = window.__guardBase44(state.base44);
     window.__cpdEmailEditor = state;
     window.fetch = async (url, options = {}) => {
       const requestUrl = String(url);
@@ -213,6 +214,7 @@ async function mountEditor(page, surface, { config = emptyConfig(), emailTemplat
       else if (requestUrl.includes("clash")) body = { hasClashes: false, clashes: [] };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     };
+    window.__guardFakes();
     history.replaceState({}, "", {
       "create-simple": "/CreateEvent",
       "edit-simple": "/EditEvent?id=simple-cpd-email",
@@ -328,6 +330,7 @@ test("isolated certificate email preview displays inert survey text without send
         attachment: { filename: "cpd-certificate.pdf", bytes: 1024 },
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     };
+    window.__guardFakes();
   });
   await page.addScriptTag({ content: dialogScript });
   const dialog = page.getByTestId("attendee-certificate-dialog");

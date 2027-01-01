@@ -65,6 +65,7 @@
     "test:membership-preview-warnings": "node scripts/run-isolated-tests.mjs --shell \"node --test api/membership/org-membership.preview*.test.mjs api/_lib/membershipConfigResolver.strict.test.mjs api/membership/incentive-rollover.integration.test.mjs api/_lib/membershipSimulationCore.rollover.test.mjs && node --import tsx --test client/src/components/OrgMembershipTab.previewWarnings.test.jsx\"",
     "test:duplicate-fields:browser": "playwright test --config=playwright.task4782.config.mjs",
     "test:certificate-preview:browser": "playwright test --config=tests/task-4804-certificate-preview.config.mjs",
+    "test:event-editors:browser": "node scripts/test-event-editors.mjs",
     "test:safety-boundaries": "node scripts/run-isolated-tests.mjs --shell \"node --test scripts/testIsolationBoundary.test.mjs scripts/testStartupModes.test.mjs scripts/productionRelationshipVerification.test.mjs\"",
     "verify:production:relationships": "node scripts/verify-custom-object-relationship-list-live.mjs",
     "test:rolling-memberships": "node scripts/test-rolling-memberships.mjs",

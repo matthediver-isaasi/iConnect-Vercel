@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/editorFakeGuard.mjs';
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,6 +111,8 @@ async function mount(page) {
       }
       return response;
     };
+    window.fixture.base44 = window.__guardBase44(window.fixture.base44);
+    window.__guardFakes();
   });
   await page.addScriptTag({ content: script });
   return async () => {

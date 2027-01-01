@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./helpers/editorFakeGuard.mjs";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -124,6 +124,7 @@ async function open(page, url, store = {}, { donations = true, missing = [] } = 
       functions: { invoke: async () => ({ data: { success: true } }) },
       integrations: { Core: { UploadFile: async () => ({ file_url: "" }) } },
     };
+    state.base44 = window.__guardBase44(state.base44);
     window.__parity = state;
     window.fetch = async (input) => {
       const url = String(input);
@@ -138,6 +139,7 @@ async function open(page, url, store = {}, { donations = true, missing = [] } = 
       else if (url.includes("event-cpd")) body = { rules: [], badges: [], templates: [] };
       return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
     };
+    window.__guardFakes();
   }, { store, donations, missing });
   await page.addScriptTag({ content: script });
   await expect(page.getByTestId("event-editor-title")).toBeVisible();

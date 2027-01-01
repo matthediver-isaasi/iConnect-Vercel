@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./helpers/editorFakeGuard.mjs";
 import { build } from "esbuild";
 import path from "node:path";
 import fs from "node:fs";
@@ -224,6 +224,7 @@ async function mountEditor(page, surface, simpleOverrides = {}, options = {}) {
       functions: { invoke: async () => ({ data: { success: true } }) },
       integrations: { Core: { UploadFile: async () => ({ file_url: "" }) } },
     };
+    state.base44 = window.__guardBase44(state.base44);
     window.__internalTypeEditor = state;
     window.fetch = async (url, options = {}) => {
       state.calls.push({ fetch: String(url), method: options.method || "GET" });
@@ -240,6 +241,7 @@ async function mountEditor(page, surface, simpleOverrides = {}, options = {}) {
         headers: { "Content-Type": "application/json" },
       });
     };
+    window.__guardFakes();
     const urls = {
       "create-simple": "/CreateEvent",
       "edit-simple": "/EditEvent?id=simple-internal-type",

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./helpers/editorFakeGuard.mjs";
 import { build } from "esbuild";
 import path from "node:path";
 import fs from "node:fs";
@@ -115,6 +115,8 @@ const complexEvent = {
 };
 
 async function mountEditor(page, mode) {
+  // Nothing but the fixture document may leave the browser.
+  await page.route("**/*", route => route.abort("blockedbyclient"));
   await page.route("**/__task4575-editor-fixture", route => route.fulfill({
     status: 200, contentType: "text/html", body: '<html><body><div id="root"></div></body></html>',
   }));
@@ -157,7 +159,7 @@ async function mountEditor(page, mode) {
         return { list: empty, listAll: empty, filter: empty, get: async () => null, create: async body => body, update: async (_id, body) => body, delete: async () => ({}) };
       },
     });
-    state.base44 = { entities, functions: { invoke: async () => ({ data: { success: true } }) } };
+    state.base44 = window.__guardBase44({ entities, functions: { invoke: async () => ({ data: { success: true } }) } });
     window.__task4575Editor = state;
     window.fetch = async (url, options = {}) => {
       const method = options.method || "GET";
@@ -168,6 +170,7 @@ async function mountEditor(page, mode) {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     };
+    window.__guardFakes();
     history.replaceState({}, "", mode === "simple" ? "/EditEvent?id=simple-task4575" : "/CreateComplexEvent?id=complex-task4575");
   }, { mode, simple: simpleEvent, complex: complexEvent });
   await page.addScriptTag({ content: editorScript });

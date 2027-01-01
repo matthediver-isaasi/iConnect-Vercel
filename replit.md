@@ -5633,3 +5633,5 @@ Preferred communication style: Simple, everyday language.
 -   **React:** `https://react.dev/` · **Tailwind:** `https://tailwindcss.com/docs` · **Drizzle:** `https://orm.drizzle.team/docs/overview`
 -   **Vercel Functions:** `https://vercel.com/docs/functions/overview` · **Supabase:** `https://supabase.com/docs`
 -   **Stripe:** `https://stripe.com/docs/api` · **Mailgun:** `https://documentation.mailgun.com/en/latest/api_reference.html`
+
+- **Event editor checks:** the `event-editors` validation (`node scripts/test-event-editors.mjs`) runs the isolated editor browser specs. Their fakes must declare every client call in `tests/helpers/editorFakeGuard.mjs`; an undeclared one fails the run. Add new editor specs to `playwright.event-editors.config.mjs` and import `test` from that helper.
