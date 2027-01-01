@@ -42,7 +42,7 @@ import EventDonationSettings, { defaultDonationConfig } from "@/components/event
 import EventSponsorsSection from "@/components/events/EventSponsorsSection";
 import XeroAccountCodeField from "@/components/events/XeroAccountCodeField";
 import TicketEarlyBirdFields from "@/components/events/TicketEarlyBirdFields";
-import { validateTicketEarlyBird } from "@/lib/ticketEarlyBird";
+import { ticketEarlyBirdValues, validateTicketEarlyBird } from "@/lib/ticketEarlyBird";
 import { toast } from "sonner";
 import { 
   Calendar, 
@@ -1814,7 +1814,7 @@ export default function EditEvent() {
           }
         }
 
-        const earlyBirdError = !isGroupLimited && !ticket.is_free && validateTicketEarlyBird(ticket);
+        const earlyBirdError = validateTicketEarlyBird(ticket, { isGroupLimited });
         if (earlyBirdError) {
           failValidation('tickets', earlyBirdError);
           return;
@@ -1994,9 +1994,7 @@ export default function EditEvent() {
           is_group_ticket: isGroupLimited ? false : (ticket.is_group_ticket || false),
           group_size: !isGroupLimited && ticket.is_group_ticket && ticket.group_size ? parseInt(ticket.group_size) : null,
           group_cutoff_date: !isGroupLimited && ticket.is_group_ticket && ticket.group_cutoff_date ? ticket.group_cutoff_date : null,
-          early_bird_enabled: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled === true,
-          early_bird_price: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_price ? parseFloat(ticket.early_bird_price) : null,
-          early_bird_deadline: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_deadline ? ticket.early_bird_deadline : null
+          ...ticketEarlyBirdValues(ticket, { isGroupLimited })
         };
 
         if (!isGroupLimited && ticket.offer_type === "bogo") {
