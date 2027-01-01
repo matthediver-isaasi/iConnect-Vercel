@@ -306,6 +306,64 @@ test("settings entered across tabs are saved on create and open in Edit on the s
   await expect(page.locator('[data-testid^="input-early-bird-price-"]')).toHaveValue("40");
 });
 
+// The ticket heading's badge ("Early Bird £40"), not the settings below it.
+const ticketsPanel = page => page.getByRole("tabpanel", { name: "Tickets" });
+const earlyBirdLabel = page => ticketsPanel(page).getByText(/Early Bird £/);
+// Create starts with the ticket collapsed; Edit opens the first saved ticket.
+const openTicket = async (page, { collapsed }) => {
+  await tab(page, "tickets").click();
+  if (collapsed) await ticketsPanel(page).getByText("Standard Ticket", { exact: true }).click();
+  await expect(page.locator('[data-testid^="input-ticket-name-"]')).toBeVisible();
+};
+
+const earlyBirdTicket = { ...savedEvent.pricing_config.ticket_classes[0],
+  early_bird_enabled: true, early_bird_price: 40, early_bird_deadline: "2099-01-02T10:00" };
+const earlyBirdEvent = { ...savedEvent, pricing_config: { ticket_classes: [earlyBirdTicket] } };
+
+for (const [name, url, store] of [
+  ["Create Event", "/CreateEvent", {}],
+  ["Edit Event", "/EditEvent?id=saved-event", { event: earlyBirdEvent }],
+]) {
+  test(`${name} drops the early bird heading label when the ticket is marked Free`, async ({ page }) => {
+    const { errors } = await open(page, url, store);
+    await openTicket(page, { collapsed: !store.event });
+    if (!store.event) {
+      await page.locator('[data-testid^="input-ticket-price-"]').fill("50");
+      await page.locator('[data-testid^="switch-early-bird-"]').click();
+      await page.locator('[data-testid^="input-early-bird-price-"]').fill("40");
+      await page.locator('[data-testid^="input-early-bird-deadline-"]').fill("2099-01-02T10:00");
+    }
+    await expect(earlyBirdLabel(page)).toHaveText("Early Bird £40");
+
+    const free = page.locator('[data-testid^="switch-free-"]');
+    await free.click();
+    await expect(free).toBeChecked();
+    await expect(earlyBirdLabel(page)).toHaveCount(0);
+    // The early bird values are still held, so only the Free flag hid the label.
+    await free.click();
+    await expect(earlyBirdLabel(page)).toHaveText("Early Bird £40");
+    expect(errors).toEqual([]);
+  });
+}
+
+test("group events show no early bird heading label", async ({ page }) => {
+  // A new group ticket cannot be given early bird pricing at all.
+  const created = await open(page, "/CreateEvent?group_event=1&group_id=g1");
+  await openTicket(page, { collapsed: true });
+  await expect(page.locator('[data-testid^="switch-early-bird-"]')).toHaveCount(0);
+  await expect(earlyBirdLabel(page)).toHaveCount(0);
+  expect(created.errors).toEqual([]);
+
+  // A saved group event can still hold early bird data on a priced ticket.
+  const event = { ...earlyBirdEvent, member_group_id: "g1" };
+  for (const url of ["/EditEvent?id=saved-event", "/EditEvent?id=saved-event&group_event=1&group_id=g1"]) {
+    const edited = await open(page, url, { event });
+    await openTicket(page, { collapsed: false });
+    await expect(earlyBirdLabel(page)).toHaveCount(0);
+    expect(edited.errors).toEqual([]);
+  }
+});
+
 for (const [label, viewport] of [["desktop", { width: 1440, height: 1000 }], ["narrow", { width: 390, height: 844 }]]) {
   test(`${label} pages share one frame without sideways scrolling`, async ({ page }) => {
     await page.setViewportSize(viewport);
