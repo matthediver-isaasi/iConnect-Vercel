@@ -62,6 +62,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { base44 } from "@/api/base44Client";
 import { preserveTicketVatMetadata } from "@/lib/ticketVatMetadata.mjs";
+import { ticketEarlyBirdValues } from "@/lib/ticketEarlyBird";
 import { createPageUrl } from "@/utils";
 import EventImageUpload from "@/components/events/EventImageUpload";
 import EventDocumentsManager from "@/components/events/EventDocumentsManager";
@@ -2382,9 +2383,7 @@ export default function CreateComplexEvent() {
           name: ticket.name || "Standard Ticket",
           price: isGroupLimited ? 0 : (parseFloat(ticket.price) || 0),
           is_free: isGroupLimited ? true : (ticket.is_free || false),
-          early_bird_enabled: isGroupLimited ? false : (ticket.early_bird_enabled || false),
-          early_bird_price: !isGroupLimited && ticket.early_bird_enabled && ticket.early_bird_price ? parseFloat(ticket.early_bird_price) : null,
-          early_bird_deadline: !isGroupLimited && ticket.early_bird_enabled && ticket.early_bird_deadline ? ticket.early_bird_deadline : null,
+          ...ticketEarlyBirdValues(ticket, { isGroupLimited }),
           is_group_ticket: isGroupLimited ? false : (ticket.is_group_ticket || false),
           group_size: !isGroupLimited && ticket.is_group_ticket && ticket.group_size ? parseInt(ticket.group_size) : null,
           group_cutoff_date: !isGroupLimited && ticket.is_group_ticket && ticket.group_cutoff_date ? ticket.group_cutoff_date : null,
