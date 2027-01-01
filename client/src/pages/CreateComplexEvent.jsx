@@ -4120,7 +4120,7 @@ export default function CreateComplexEvent() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-slate-500">
-                          <span>£{ticket.price || "0.00"}</span>
+                          <span>{isGroupLimited || ticket.is_free ? 'Free' : `£${ticket.price || "0.00"}`}</span>
                           <span className="text-slate-300">|</span>
                           <span className="flex items-center gap-1">
                             <Users className="h-3 w-3" />
