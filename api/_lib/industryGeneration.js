@@ -5,7 +5,7 @@
  * admin (never by tenant signup).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { contentType, isPersonType, itemRefs } from '../../shared/industryContent.js';
+import { contentType, isPersonType, itemRefs, sponsorOrganisation } from '../../shared/industryContent.js';
 import {
   GUIDANCE_FIELDS, PROFILE_FIELDS, assetFields, batchSize, documentFields, generationOrder, missingImages, profileProblem, quantityProblem, readText,
 } from '../../shared/industryGeneration.js';
@@ -235,8 +235,12 @@ async function startGeneration(db, body, by, ai) {
     options.regenerateType = definition.key;
     options.confirmOverwrite = body.confirmOverwrite === true;
     if (body.imagesOnly === true) {
-      steps = planPictures(section);
-      if (!steps.length) refuse('This section has no pictures.');
+      const own = section.filter((i) => !sponsorOrganisation(i, items));
+      steps = planPictures(own);
+      if (!steps.length) {
+        refuse(own.length < section.length
+          ? 'These use their organisations’ logos. Redraw them in the Organisations section.' : 'This section has no pictures.');
+      }
       title = `New pictures for all ${definition.plural.toLowerCase()}`;
     } else {
       steps = planSection(items, definition.key, body.images === true);
@@ -413,6 +417,8 @@ async function illustrate(db, ai, { job, step, industry, items, by }) {
   if (step.after && job.steps.find((s) => s.id === step.after)?.status !== 'done') return { status: 'skipped' };
   let item = items.find((i) => i.library_key === step.key);
   if (!item) return { status: 'skipped' };
+  // Never drawn: this sponsor uses its organisation's logo.
+  if (step.field === 'logo' && sponsorOrganisation(item, items)) return { status: 'skipped' };
   // Why the picture may not be attached, judged on the item as it is now.
   const blocked = (current) => {
     if (current.status === 'active' && !job.options.confirmOverwrite && !job.options.fillImages) return failed('The item is approved, so no image was added');

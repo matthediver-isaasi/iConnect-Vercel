@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createIndustryContentHandler } from '../_routes/platform/industry-content.js';
-import { CONTENT_TYPES, preflight } from '../../shared/industryContent.js';
-import { generationOrder, quantityProblem } from '../../shared/industryGeneration.js';
+import { CONTENT_TYPES, preflight, withOrganisationLogo } from '../../shared/industryContent.js';
+import { generationOrder, missingImages, quantityProblem } from '../../shared/industryGeneration.js';
 import { contentProblem } from './industryPrompts.js';
 import { createMemoryLibrary } from './industryLibrary.memory.mjs';
 import { createFakeAi } from './industryGeneration.fixture.fake.mjs';
@@ -243,4 +243,19 @@ test('logos differ from one another, and can be redrawn without rewriting', asyn
     assert.deepEqual(words, old);
     assert.equal(item.title, before[index].title);
   }
+});
+
+test('a sponsor that is one of the organisations uses its logo and has none drawn', async () => {
+  const { items, drive, save, start, post, industryId } = await setup();
+  await save();
+  const done = (await drive((await start({ quantities: { organisation: 1, sponsor: 1 }, images: true })).body.job)).job;
+  assert.equal(done.status, 'completed', JSON.stringify(done.errors));
+  const organisation = items().find((i) => i.type === 'organisation');
+  const sponsor = items().find((i) => i.type === 'sponsor');
+  assert.equal(sponsor.content.organisation, organisation.library_key);
+  assert.equal(sponsor.content.logo, undefined);
+  assert.equal(withOrganisationLogo(sponsor, items()).content.logo, organisation.content.logo);
+  assert.deepEqual(missingImages(items()), []);
+  await post({ action: 'set_status', industryId, ids: items().map((i) => i.id), status: 'active' });
+  assert.match((await start({ regenerateType: 'sponsor', imagesOnly: true, confirmOverwrite: true })).body.error, /Organisations section/);
 });

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { addDays, format, parseISO } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { enGB } from 'date-fns/locale';
-import { CATEGORY_USE, acceptsType, contentType, planBlock, textLines } from '../../shared/industryContent.js';
+import { CATEGORY_USE, acceptsType, contentType, planBlock, textLines, withOrganisationLogo } from '../../shared/industryContent.js';
 import { computeEffectiveAccess } from '../../shared/packageAccess.js';
 import { buildNeutralFlowDesign } from './canvasLayoutEngine.js';
 import { MODULE_TABLES, moduleBuilders } from './libraryPlanModules.js';
@@ -184,7 +184,8 @@ export function buildOperations(selection, {
   tenantId, roleId, context, assets, publicUrl, takenSlugs = [], takenGroupNames = [], takenCategoryNames = [], maxMemberGroups = null,
   adminId = null, stages = [], demoOwner = null,
 }) {
-  const items = [...selection.eligible.values()].map((item) => personaliseContent(item, context));
+  const chosen = [...selection.eligible.values()];
+  const items = chosen.map((item) => personaliseContent(withOrganisationLogo(item, chosen), context));
   const of = (type) => items.filter((item) => item.type === type);
   const has = (type, key) => Boolean(key) && selection.eligible.get(key)?.type === type;
   const id = (table, ...parts) => stableId(tenantId, table, ...parts);

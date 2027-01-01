@@ -1,5 +1,6 @@
 /** Small pictures in the content list, so wrong or missing ones stand out. */
 import { useEffect, useRef, useState } from 'react';
+import { withOrganisationLogo } from '@shared/industryContent.js';
 import { assetFields } from '@shared/industryGeneration.js';
 import { postLibrary } from './industryLibraryApi';
 
@@ -23,9 +24,10 @@ export function useThumbnailUrls(assets) {
 
 const SHAPE = { photo: 'h-16 w-16 object-cover', logo: 'h-16 w-16 object-contain bg-white' };
 
-export function Thumbnails({ item, urls, onOpen }) {
+export function Thumbnails({ item, items, urls, onOpen }) {
+  const shown = withOrganisationLogo(item, items);
   return assetFields(item.type, 'image').map((field) => {
-    const id = item.content?.[field.key];
+    const id = shown.content?.[field.key];
     const url = id && urls[id];
     const shape = SHAPE[field.key] || 'h-16 w-24 object-cover';
     return (

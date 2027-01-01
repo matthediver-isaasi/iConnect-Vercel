@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { CONTENT_MODULES, CONTENT_TYPES, contentType, isPersonType, levelName, planBlock } from '@shared/industryContent.js';
+import { CONTENT_MODULES, CONTENT_TYPES, contentType, isPersonType, levelName, planBlock, withOrganisationLogo } from '@shared/industryContent.js';
 import { ContentItemEditor, ContentItemPreview } from './IndustryContentItem';
 import { Thumbnails, useThumbnailUrls } from './IndustryThumbnails';
 import { missingImages } from '@shared/industryGeneration.js';
@@ -202,7 +202,7 @@ export default function IndustryContentView({ industry, onBack }) {
                           {shown.map((item) => (
                             <li key={item.id} className="flex flex-wrap items-center gap-3 px-3 py-2" data-testid={`row-item-${item.id}`}>
                               <Checkbox aria-label={`Select ${item.title}`} checked={selected.has(item.id)} onCheckedChange={() => toggleIn(setSelected, item.id)} />
-                              <Thumbnails item={item} urls={thumbnails} onOpen={() => setPreviewing(item)} />
+                              <Thumbnails item={item} items={items} urls={thumbnails} onOpen={() => setPreviewing(item)} />
                               <div className="min-w-0 flex-1 basis-48">
                                 <p className="truncate font-medium">{item.title}</p>
                                 <p className="text-xs text-muted-foreground">
@@ -267,7 +267,7 @@ export default function IndustryContentView({ industry, onBack }) {
         )}
       {provisioning && data && <IndustryProvisionPreview industry={industry} plans={data.plans} onClose={() => setProvisioning(false)} />}
         {profiling && <StoryProfileDialog industry={data.industry} onClose={() => setProfiling(false)} onSaved={() => { setProfiling(false); load(); }} />}
-        {previewing && <ContentItemPreview item={previewing} items={items} assets={data.assets} onClose={() => setPreviewing(null)} />}
+        {previewing && <ContentItemPreview item={withOrganisationLogo(previewing, items)} items={items} assets={data.assets} onClose={() => setPreviewing(null)} />}
         {deleting && (
           <ReportDialog title={`Delete “${deleting.title}”?`} onClose={() => setDeleting(null)}
             description="It is removed from the library for good. Existing workspaces are not affected.">

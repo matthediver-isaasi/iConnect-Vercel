@@ -3,7 +3,7 @@
  * platform admin screens both need. Everything type-specific comes from the
  * content type registry, so a new type needs nothing here. Pure.
  */
-import { CONTENT_TYPES, contentType, typeDependencies } from './industryContent.js';
+import { CONTENT_TYPES, contentType, sponsorOrganisation, typeDependencies } from './industryContent.js';
 
 const field = (key, label, max, extra = {}) => ({ key, label, max, ...extra });
 
@@ -55,7 +55,7 @@ export const assetFields = (key, assetKind) => (contentType(key)?.fields || [])
 
 /** Picture fields that are still empty, across a library. */
 export const missingImages = (items) => items.flatMap((item) => assetFields(item.type, 'image')
-  .filter((field) => !item.content?.[field.key])
+  .filter((field) => !item.content?.[field.key] && !sponsorOrganisation(item, items))
   .map((field) => ({ item, field: field.key })));
 
 /** Document fields that apply to an item with this content. */

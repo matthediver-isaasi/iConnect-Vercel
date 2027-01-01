@@ -162,7 +162,7 @@ export const CONTENT_TYPES = [
     choice('kind', 'Taking part as', [['sponsor', 'Sponsor'], ['exhibitor', 'Exhibitor']], { required: true, initial: 'sponsor' }),
     text('level', 'Sponsorship level (for example Gold)', { max: 60 }),
     description(),
-    image('logo', 'Logo'),
+    { ...image('logo', 'Logo'), hint: 'Not used when an organisation is chosen below: its logo is shown instead.' },
     ref('organisation', 'Organisation', 'organisation'),
   ]),
   type('conference', 'Conference', 'Conferences', 'events', 'enhanced-events', [
@@ -430,3 +430,13 @@ export const PLACEHOLDERS_HELP = 'Text can use {{organisation_name}}, {{industry
 /** A stored industry code. Saved on workspaces, so it never changes afterwards. */
 export const industryCode = (name) => String(name || '').normalize('NFKD').toLowerCase()
   .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50);
+
+/** The organisation a sponsor or exhibitor is, when the library has it. */
+export const sponsorOrganisation = (item, items) => (item.type === 'sponsor' && item.content?.organisation
+  ? items.find((i) => i.type === 'organisation' && i.library_key === item.content.organisation) || null : null);
+
+/** One company, one logo: a linked sponsor shows and receives its organisation's. */
+export function withOrganisationLogo(item, items) {
+  const logo = sponsorOrganisation(item, items)?.content?.logo;
+  return logo ? { ...item, content: { ...item.content, logo } } : item;
+}
