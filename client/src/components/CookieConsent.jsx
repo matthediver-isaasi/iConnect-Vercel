@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CookieBanner, CookiePreferences, RecallButton, initCookieYes } from '@cookieyes/react';
+import { CookiePreferences, RecallButton, initCookieYes } from '@cookieyes/react';
+import ConsentBanner from './ConsentBanner.jsx';
 import { resetConsentRuntime } from '../lib/resetConsentRuntime.js';
 import { ga4 } from '@cookieyes/scripts';
 import '@cookieyes/react/styles.css';
@@ -145,7 +146,7 @@ export default function CookieConsent() {
     };
   },[branding?.tenantSlug]);
   if (isEmbeddedFormFrame() || !ready) return null;
-  return <><CookieBanner /><CookiePreferences /><RecallButton />
+  return <><ConsentBanner /><CookiePreferences /><RecallButton />
     {links.privacy && !(hasActed && isSalesDomain(location.hostname)) && <nav aria-label="Privacy policies" className="fixed bottom-2 right-2 z-[9999] rounded bg-white p-2 text-sm text-slate-900 shadow">
       <a className="underline" href={links.privacy}>Privacy policy</a>
     </nav>}
