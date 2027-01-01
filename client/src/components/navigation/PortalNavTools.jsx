@@ -8,7 +8,7 @@ import { finderGroups } from '@/lib/portalNav';
 /** Member/Admin switch. It changes only which links are listed. */
 export function PortalNavModeSwitch({ mode, onChange }) {
   return (
-    <div role="tablist" aria-label="Navigation" className="flex gap-1 rounded-lg bg-slate-100 p-1 mb-3 group-data-[collapsible=icon]:hidden">
+    <div role="tablist" aria-label="Navigation" data-tour="portal-mode" className="flex gap-1 rounded-lg bg-slate-100 p-1 mb-3 group-data-[collapsible=icon]:hidden">
       {[['member', 'Member'], ['admin', 'Admin']].map(([value, label]) => (
         <button
           key={value}
@@ -56,6 +56,7 @@ export function PortalNavFinder({ memberItems, adminItems }) {
         onClick={() => setOpen(true)}
         className="mb-3 flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-500 group-data-[collapsible=icon]:hidden"
         data-testid="button-nav-finder"
+        data-tour="portal-finder"
       >
         <Search className="h-4 w-4" />
         Find a page…

@@ -10,6 +10,7 @@ import h5 from '../_routes/tenant/email-logs.js';
 import h6 from '../_routes/tenant/package-access.js';
 import h7 from '../_routes/tenant/team.js';
 import h8 from '../_routes/tenant/team/[id]/resend-invite.js';
+import h9 from '../_routes/tenant/tours.js';
 
 export const routes = [
   { pattern: [{"static":"auth"},{"static":"google"}], handler: h0 },
@@ -21,6 +22,7 @@ export const routes = [
   { pattern: [{"static":"package-access"}], handler: h6 },
   { pattern: [{"static":"team"}], handler: h7 },
   { pattern: [{"static":"team"},{"param":"id"},{"static":"resend-invite"}], handler: h8 },
+  { pattern: [{"static":"tours"}], handler: h9 },
 ];
 
 export function matchRoute(segments) {

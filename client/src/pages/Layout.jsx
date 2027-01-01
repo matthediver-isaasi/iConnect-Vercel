@@ -117,6 +117,8 @@ import { useSessionMemberRole } from "@/hooks/useSessionMemberRole";
 import { returnToAdmin } from "@/lib/endMasquerade";
 import { useGettingStarted } from "@/hooks/useGettingStarted";
 import GettingStartedPanel from "@/components/getting-started/GettingStartedPanel";
+import StandardTour from "@/components/tour/StandardTour";
+import ShowMeAroundButton from "@/components/tour/ShowMeAroundButton";
 import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
 import { usePortalNavigation } from "@/hooks/usePortalNavigation";
 import {
@@ -2948,6 +2950,12 @@ useEffect(() => {
     ...filterNavTree(adminNavigationItemsSource),
   ];
 
+  // Standard tours: signed-in people only, never in a member preview, and not
+  // for roles with tours switched off.
+  const toursEnabled = Boolean(authResolved && sessionValidated && roleStatus === 'ready' && navigationStatus === 'ready'
+    && memberInfo?.id && !memberInfo.isMasquerading && memberRole?.show_tours !== false);
+  const tourViewer = memberInfo?.id ? `${tenantBranding?.branding?.id}:${memberInfo.id}` : null;
+
   // The newer menu layout (new workspaces): one side of the menu at a time.
   const navV2 = isNavV2(dynamicNavItems);
   const navStoreKey = navV2 && memberInfo?.id ? `portalNav:${tenantBranding?.branding?.id}:${memberInfo.id}` : null;
@@ -3238,7 +3246,7 @@ useEffect(() => {
               )}
             </SidebarHeader>
             
-            <SidebarContent ref={sidebarContentRef} className="p-3 group-data-[collapsible=icon]:px-1">
+            <SidebarContent ref={sidebarContentRef} className="p-3 group-data-[collapsible=icon]:px-1" data-tour="portal-menu">
               {/* Form Submission Stats Bar - shows for users with FormSubmissions access */}
               {navigationStatus === 'ready' && <SubmissionStatsBar />}
 
@@ -3252,6 +3260,8 @@ useEffect(() => {
                 <>
               {hasNavSwitch && <PortalNavModeSwitch mode={navMode} onChange={chooseNavMode} />}
               {navV2 && <PortalNavFinder memberItems={filteredNavigationItems} adminItems={filteredAdminNavigationItems} />}
+              <ShowMeAroundButton area="portal" viewer={tourViewer} enabled={toursEnabled}
+                className="mb-3 w-full justify-start group-data-[collapsible=icon]:hidden" />
 
               {/* Only show organization info for regular members - hidden when sidebar is collapsed */}
               {memberInfo && !memberInfo.is_team_member && organizationInfo && (
@@ -3474,11 +3484,13 @@ useEffect(() => {
                     <Bookmark className="w-5 h-5" />
                   </Button>
                 )}
+                <ShowMeAroundButton area="portal" viewer={tourViewer} enabled={toursEnabled} iconOnly />
                 <Button 
                   variant="ghost" 
                   size="icon"
                   onClick={() => setMobileMenuOpen(true)}
                   data-testid="button-mobile-menu"
+                  data-tour="portal-menu-button"
                 >
                   <Menu className="w-6 h-6" />
                 </Button>
@@ -3815,6 +3827,9 @@ useEffect(() => {
                 enabled={Boolean(authResolved && sessionValidated && !memberInfo.isMasquerading && memberInfo.hasTenantUserLink)}
                 path={location.pathname}
               />
+            )}
+            {!isCanvasEditor && (
+              <StandardTour area="portal" viewer={tourViewer} enabled={toursEnabled} path={location.pathname} />
             )}
             <main id="main-content" tabIndex={-1} ref={mainContentRef} className={`flex-1 ${isCanvasEditor ? 'flex flex-col overflow-hidden' : 'overflow-y-auto overflow-x-hidden'} min-h-0 overscroll-contain focus:outline-none${hasPortalPageBg ? '' : ' bg-gradient-to-br from-slate-50 to-blue-50'}`} style={hasPortalPageBg ? portalPageBgStyle : undefined}>
               <MainLandmarkContext.Provider value={true}>

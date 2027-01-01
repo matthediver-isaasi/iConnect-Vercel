@@ -24,6 +24,8 @@ import { openWorkspace } from "@/lib/openWorkspace";
 import { ADMIN_SECTIONS } from "./adminSections";
 import { ADMIN_RETURN_KEY } from "@/hooks/useAdminSignIn";
 import PlatformFooterDetails from "@/components/landing/PlatformFooterDetails";
+import StandardTour from "@/components/tour/StandardTour";
+import ShowMeAroundButton from "@/components/tour/ShowMeAroundButton";
 
 const linkClass = ({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${
   isActive ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover-elevate"
@@ -52,7 +54,7 @@ function AdminNav({ onNavigate }) {
           className={({ isActive }) => linkClass({ isActive: isActive || /^\/admin\/?$/i.test(pathname) })}>
           <Home className="h-4 w-4 shrink-0" /> Home
         </NavLink>
-        <button type="button" onClick={openPortal} disabled={opening} data-testid="nav-member-portal"
+        <button type="button" onClick={openPortal} disabled={opening} data-testid="nav-member-portal" data-tour="admin-member-portal"
           className={`w-full ${linkClass({ isActive: false })}`}>
           {opening
             ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
@@ -211,7 +213,7 @@ export default function AdminShell() {
       <header className="z-40 shrink-0 border-b bg-background">
         <div className="flex h-16 items-center gap-3 px-4">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenuOpen(true)}
-            aria-label="Open menu" data-testid="button-admin-menu">
+            aria-label="Open menu" data-testid="button-admin-menu" data-tour="admin-menu-button">
             <Menu className="h-5 w-5" />
           </Button>
           <div className="flex shrink-0 items-center gap-2 lg:w-52">
@@ -277,6 +279,12 @@ export default function AdminShell() {
           )}
 
           <div className="ml-auto flex shrink-0 items-center gap-3">
+            <div className="hidden sm:block">
+              <ShowMeAroundButton area="admin" viewer={tenantUser && `${tenant?.id}:${tenantUser.id}`} />
+            </div>
+            <div className="sm:hidden">
+              <ShowMeAroundButton area="admin" viewer={tenantUser && `${tenant?.id}:${tenantUser.id}`} iconOnly />
+            </div>
             <div className="hidden text-right md:block">
               <p className="text-sm font-medium" data-testid="text-user-name">
                 {tenantUser?.first_name} {tenantUser?.last_name}
@@ -305,7 +313,7 @@ export default function AdminShell() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-60 shrink-0 overflow-y-auto border-r bg-background lg:block">
+        <aside className="hidden w-60 shrink-0 overflow-y-auto border-r bg-background lg:block" data-tour="admin-menu">
           <AdminNav />
         </aside>
         <main ref={content} className="flex min-w-0 flex-1 flex-col overflow-y-auto">
@@ -319,6 +327,8 @@ export default function AdminShell() {
           </footer>
         </main>
       </div>
+
+      <StandardTour area="admin" viewer={tenantUser && `${tenant?.id}:${tenantUser.id}`} path={pathname} />
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         {/* Rendered outside the page, so it needs the brand colours too. */}

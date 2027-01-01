@@ -59,6 +59,7 @@ export default function SetupProgressBanner({ memberId, enabled, path, onContinu
       className="flex-shrink-0 border-b bg-card text-foreground"
       style={ICONNECT_BRAND}
       data-testid="banner-setup-progress"
+      data-tour="setup-progress"
     >
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 ${collapsed ? "py-1" : "py-3"}`}>
         <p className={`font-semibold ${collapsed ? "text-xs" : "text-sm"}`}>
