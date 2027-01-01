@@ -90,13 +90,14 @@ async function draftStoryProfile(db, body, by, ai) {
 
 const slotKey = (jobId, stepId, index, type) => `${type}-${createHash('sha256').update(`${jobId}:${stepId}:${index}`).digest('hex').slice(0, 12)}`;
 
-/** Every member's and speaker's photograph, new or replacing the old one. */
-const planPhotos = (items) => items.filter((item) => isPersonType(item.type))
+/** Every picture on these items, new or replacing the old one. Wording is not touched. */
+const planPictures = (items) => [...items]
   .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
-  .map((item, i) => ({
-    id: `i${i + 1}`, kind: 'image', type: item.type, key: item.library_key, title: item.title, field: 'photo',
+  .flatMap((item) => assetFields(item.type, 'image').map((field) => ({
+    kind: 'image', type: item.type, key: item.library_key, title: item.title, field: field.key,
     replace: true, revision: item.revision, status: 'pending', attempts: 0,
-  }));
+  })))
+  .map((step, i) => ({ ...step, id: `i${i + 1}` }));
 
 /** Text first in dependency order, then pictures. */
 function planLibrary(jobId, quantities, withImages) {
@@ -208,7 +209,7 @@ async function startGeneration(db, body, by, ai) {
   let steps;
   let title;
   if (body.replacePhotos === true) {
-    steps = planPhotos(items);
+    steps = planPictures(items.filter((i) => isPersonType(i.type)));
     if (!steps.length) refuse('There are no members or speakers yet.');
     if (items.some((i) => isPersonType(i.type) && i.status === 'active') && body.confirmOverwrite !== true) {
       refuse('Some of these people are approved. Confirm that their photos may be replaced.', 409, 'CONFIRM_OVERWRITE');
@@ -233,8 +234,14 @@ async function startGeneration(db, body, by, ai) {
     }
     options.regenerateType = definition.key;
     options.confirmOverwrite = body.confirmOverwrite === true;
-    steps = planSection(items, definition.key, body.images === true);
-    title = `Regenerate all ${definition.plural.toLowerCase()}`;
+    if (body.imagesOnly === true) {
+      steps = planPictures(section);
+      if (!steps.length) refuse('This section has no pictures.');
+      title = `New pictures for all ${definition.plural.toLowerCase()}`;
+    } else {
+      steps = planSection(items, definition.key, body.images === true);
+      title = `Regenerate all ${definition.plural.toLowerCase()}`;
+    }
   } else if (body.itemId !== undefined) {
     const item = items.find((i) => i.id === body.itemId) || refuse('That item no longer exists.', 404);
     // Active means approved.
@@ -419,7 +426,7 @@ async function illustrate(db, ai, { job, step, industry, items, by }) {
   // Kept on the item, so the owner can see what the photo was drawn from and correct it.
   const appearance = step.field === 'photo' ? describePeople(items).get(step.key) : null;
   const subject = appearance ? { ...item, content: { ...item.content, ...appearance } } : item;
-  const { buffer, contentType: mime, extension } = await callProvider(db, ai, 'image', imagePrompt({ industry, item: subject, field: step.field }));
+  const { buffer, contentType: mime, extension } = await callProvider(db, ai, 'image', imagePrompt({ industry, item: subject, field: step.field, items }));
   const assetId = await storeAsset(db, { buffer, by, kind: 'image', contentType: mime, extension, fileName: `${step.key}.${extension}` });
   for (let attempt = 0; attempt < 3; attempt += 1) {
     item = check(await db.from('industry_content_item').select('*').eq('id', item.id).maybeSingle());

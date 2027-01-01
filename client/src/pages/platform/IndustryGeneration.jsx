@@ -160,6 +160,7 @@ export function RegenerateDialog({ industry, type, items, onClose, onStarted, on
   const hasImages = assetFields(type, 'image').length > 0;
   const approved = items.filter((i) => i.status === 'active').length;
   const [images, setImages] = useState(true);
+  const [imagesOnly, setImagesOnly] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [guidance, setGuidance] = useState({});
   const [busy, setBusy] = useState(false);
@@ -171,7 +172,7 @@ export function RegenerateDialog({ industry, type, items, onClose, onStarted, on
     setBusy(true); setFailure('');
     try {
       const { job } = await postLibrary({
-        action: 'start_generation', industryId: industry.id, regenerateType: type, images: hasImages && images,
+        action: 'start_generation', industryId: industry.id, regenerateType: type, images: hasImages && images, imagesOnly,
         confirmOverwrite: confirmed, guidance,
       });
       onStarted(job);
@@ -180,10 +181,19 @@ export function RegenerateDialog({ industry, type, items, onClose, onStarted, on
 
   return (
     <Frame title={`Regenerate all ${name}`} onClose={onClose} onSubmit={start}
-      description={`Writes ${items.length} new ${items.length === 1 ? 'item' : 'items'} in place of the current ${name}, as paid AI requests. The current wording cannot be restored.`}>
+      description={imagesOnly
+        ? `Draws new pictures for the ${items.length} ${items.length === 1 ? 'item' : 'items'} here, as paid AI requests. Names and wording are not changed.`
+        : `Writes ${items.length} new ${items.length === 1 ? 'item' : 'items'} in place of the current ${name}, as paid AI requests. The current wording cannot be restored.`}>
+      {hasImages && (
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <Checkbox checked={imagesOnly} onCheckedChange={(v) => setImagesOnly(v === true)} data-testid="checkbox-pictures-only" />
+          New pictures only: keep the names and wording
+        </label>
+      )}
       <p className="text-sm">
-        {people ? 'Each one is a new person, with a new name, profile and photo, drawn from the current mix of backgrounds and ages. ' : ''}
-        Links between this and other content are kept, but the other content is not rewritten. Each new item is inactive until you approve it, so new signups do not receive it, or content that depends on it, until then. Existing workspaces are not changed.
+        {!imagesOnly && people ? 'Each one is a new person, with a new name, profile and photo, drawn from the current mix of backgrounds and ages. ' : ''}
+        {!imagesOnly && 'Links between this and other content are kept, but the other content is not rewritten. '}
+        Each changed item is inactive until you approve it, so new signups do not receive it, or content that depends on it, until then. Existing workspaces are not changed.
       </p>
       {missingProfile && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
@@ -191,16 +201,18 @@ export function RegenerateDialog({ industry, type, items, onClose, onStarted, on
           <Button type="button" size="sm" onClick={onEditProfile}>Story profile</Button>
         </div>
       )}
-      {hasImages && !people && (
+      {hasImages && !people && !imagesOnly && (
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={images} onCheckedChange={(v) => setImages(v === true)} data-testid="checkbox-regenerate-images" />
           Also generate new images (slower, and costs more)
         </label>
       )}
-      <details className="rounded-md border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Optional guidance</summary>
-        <div className="mt-3 space-y-3"><TextFields fields={GUIDANCE_FIELDS} values={guidance} onChange={setGuidance} prefix="guidance" /></div>
-      </details>
+      {!imagesOnly && (
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">Optional guidance</summary>
+          <div className="mt-3 space-y-3"><TextFields fields={GUIDANCE_FIELDS} values={guidance} onChange={setGuidance} prefix="guidance" /></div>
+        </details>
+      )}
       {approved > 0 && (
         <label className="flex items-center gap-2 rounded-md border border-destructive p-3 text-sm">
           <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} data-testid="checkbox-confirm-regenerate" />

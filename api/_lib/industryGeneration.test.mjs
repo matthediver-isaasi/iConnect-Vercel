@@ -221,3 +221,26 @@ test('a person who repeats a surname is refused', async () => {
   assert.equal(items().filter((i) => i.type === 'member').length, 1);
   assert.match(done.errors[0].message, /repeats a surname/);
 });
+
+test('logos differ from one another, and can be redrawn without rewriting', async () => {
+  const { ai, post, industryId, items, drive, save, start } = await setup();
+  const drawn = [];
+  const image = ai.image.bind(ai);
+  ai.image = (request) => { drawn.push(request.prompt); return image(request); };
+  await save();
+  await drive((await start({ quantities: { organisation: 4 }, images: true })).body.job);
+  const look = (prompt) => prompt.split('Design it as ')[1].split('. Flat')[0];
+  assert.equal(new Set(drawn.map(look)).size, 4);
+  await post({ action: 'set_status', industryId, ids: items().map((i) => i.id), status: 'active' });
+  const before = structuredClone(items());
+  const done = (await drive((await start({ regenerateType: 'organisation', imagesOnly: true, confirmOverwrite: true })).body.job)).job;
+  assert.equal(done.status, 'completed', JSON.stringify(done.errors));
+  assert.equal(done.total, 4);
+  for (const [index, item] of items().entries()) {
+    const { logo, ...words } = item.content;
+    const { logo: had, ...old } = before[index].content;
+    assert.ok(logo !== had);
+    assert.deepEqual(words, old);
+    assert.equal(item.title, before[index].title);
+  }
+});

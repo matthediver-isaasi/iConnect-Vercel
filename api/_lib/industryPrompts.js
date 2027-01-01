@@ -240,7 +240,41 @@ export function readGenerated(raw, { type, existing, ownName, keep = null, appea
   return { item, needsDocument: needsDocument.map((f) => f.key) };
 }
 
-export function imagePrompt({ industry, item, field }) {
+// Assigned here, as people's appearance is: left to itself the image model draws
+// every organisation in a sector the same mark. The two lengths share no factor.
+const LOGO_STYLES = [
+  'a monogram built from the initials "{initials}" in a heavy geometric sans-serif, with no other letters',
+  'a single bold abstract shape made of interlocking curves',
+  'a circular badge with one simple central object and a thick ring',
+  'a fine single-line drawing of one object connected with what the organisation does',
+  'a grid of small squares, dots or triangles forming a pattern',
+  'a solid square tile with one simple symbol cut out of it in white',
+  'a stylised object from the organisation\u2019s work, in flat overlapping shapes',
+  'an angular, architectural mark made of straight bars and diagonals',
+  'an organic hand-cut shape, such as a leaf, wave, hill or stone',
+  'one elegant serif capital letter, "{initial}", combined with a small accent shape',
+  'an isometric three-dimensional-looking form in flat colour',
+];
+const LOGO_COLOURS = [
+  'deep teal and coral', 'forest green and cream', 'crimson red on its own', 'violet and lime', 'black and bright orange',
+  'sky blue and charcoal', 'plum and soft pink', 'terracotta and sand', 'emerald and navy', 'slate grey and yellow',
+  'cobalt blue on its own', 'burgundy and grey', 'turquoise, magenta and dark grey',
+];
+
+function logoPrompt({ industry, item, items }) {
+  const marked = items.filter((i) => assetFields(i.type, 'image').some((f) => f.key === 'logo'));
+  const n = Math.max(0, marked.findIndex((i) => i.library_key === item.library_key));
+  const words = String(item.title).split(/\s+/).filter((w) => /^[A-Z]/.test(w));
+  const initials = words.slice(0, 3).map((w) => w[0]).join('') || String(item.title).slice(0, 1).toUpperCase();
+  const style = LOGO_STYLES[n % LOGO_STYLES.length].replace('{initials}', initials).replace('{initial}', initials[0]);
+  const about = String(item.content.description || '').slice(0, 600);
+  return {
+    aspectRatio: 'square',
+    prompt: `A logo symbol for a fictional organisation called "${item.title}" in the ${industry.name} sector.${about ? ` What it does: ${about}` : ''} Design it as ${style}. Colours: ${LOGO_COLOURS[n % LOGO_COLOURS.length]}, on a plain white background. Flat and distinctive, like one real company\u2019s own identity. Do not use open books or groups of stylised people. Do not write the name or any words${style.includes('"') ? '' : ', letters or numbers'}. No flags, crests or resemblance to any real brand.`,
+  };
+}
+
+export function imagePrompt({ industry, item, field, items = [] }) {
   const profile = industry.story_profile || {};
   const c = item.content;
   const about = c.summary || c.description || '';
@@ -250,12 +284,7 @@ export function imagePrompt({ industry, item, field }) {
       prompt: `Photorealistic head-and-shoulders profile photograph of an entirely fictional ${personWording(c)}${c.jobTitle ? `, who works as ${c.jobTitle}` : ''}.${c.appearanceDetails ? ` Appearance: ${c.appearanceDetails}.` : ''} A natural, individual and non-stereotyped portrait of an ordinary person, soft daylight, plain background. Must not resemble any real or well-known person. No text, logos or watermarks.`,
     };
   }
-  if (field === 'logo') {
-    return {
-      aspectRatio: 'square',
-      prompt: `A simple flat logo symbol for a fictional organisation in the ${industry.name} sector. Abstract geometric mark on a white background, two colours. No text, letters, numbers, flags, crests or resemblance to any real brand.`,
-    };
-  }
+  if (field === 'logo') return logoPrompt({ industry, item, items });
   return {
     aspectRatio: 'landscape',
     prompt: `Photographic website banner illustrating "${item.title}". ${about} Context: a fictional ${industry.name} organisation. ${profile.themes || ''} No recognisable real people or places, no text, logos, brands or watermarks.`.slice(0, 3000),
