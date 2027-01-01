@@ -43,6 +43,7 @@ import EventSponsorsSection from "@/components/events/EventSponsorsSection";
 import XeroAccountCodeField from "@/components/events/XeroAccountCodeField";
 import TicketEarlyBirdFields from "@/components/events/TicketEarlyBirdFields";
 import { ticketEarlyBirdValues, validateTicketEarlyBird } from "@/lib/ticketEarlyBird";
+import { ticketHeadingPrice } from "@/lib/ticketHeadingPrice";
 import { toast } from "sonner";
 import { 
   Calendar, 
@@ -3528,7 +3529,7 @@ export default function EditEvent() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-sm text-slate-500">
-                            <span>{isGroupLimited || ticket.is_free ? "Free" : `£${ticket.price || "0.00"}`}</span>
+                            <span>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>
                             {!isGroupLimited && (
                               <>
                                 <span className="text-slate-300">|</span>
