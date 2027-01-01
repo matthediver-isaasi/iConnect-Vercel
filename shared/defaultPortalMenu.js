@@ -165,7 +165,6 @@ const ADMIN = [
     ['Member portal', [
       link('Portal navigation', 'PortalMenuManagement', 'page_admin_PortalMenuManagement'),
       link('Page visibility', 'PageVisibilitySettings', 'system.page-visibility'),
-      link('Guided tours', 'TourManagement', 'page_admin_TourManagement'),
     ]],
   ]),
   group('Communications', 'Mail', 'communications', [
@@ -241,9 +240,11 @@ export const NAV_SUBHEADINGS = Object.freeze(Object.fromEntries([...MEMBER, ...A
     .map((item) => [item.url.toLowerCase(), item.heading]))])));
 
 /** What the default Member role must not have: every administrator link. */
-export const ADMIN_MENU_PERMISSIONS = Object.freeze([...new Set(
-  ADMIN.flatMap((entry) => (entry.links || [entry]).map((item) => item.featureId)),
-)]);
+export const ADMIN_MENU_PERMISSIONS = Object.freeze([...new Set([
+  ...ADMIN.flatMap((entry) => (entry.links || [entry]).map((item) => item.featureId)),
+  // The older tour editor has no menu link, but members must still not reach it.
+  'page_admin_TourManagement',
+])]);
 
 /** Rows for `portal_menu`: top-level rows first, each with the children that hang off it. */
 export function buildDefaultPortalMenu(tenantId) {

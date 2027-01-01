@@ -51,10 +51,11 @@ test('members see the member links and none of the administrator links', () => {
 test('the menu holds every link once, in the proposed groups, with subheadings', () => {
   const pages = (section) => links(section).map((item) => item.url);
   assert.equal(pages('user').length, 23); // Home plus 22; waiting lists are added by the app.
-  assert.equal(pages('admin').length, 82);
+  assert.equal(pages('admin').length, 81);
   const all = [...pages('user'), ...pages('admin')];
   assert.equal(new Set([...pages('user')]).size, 23);
-  assert.equal(new Set(pages('admin')).size, 82);
+  assert.equal(new Set(pages('admin')).size, 81);
+  assert.ok(ADMIN_MENU_PERMISSIONS.includes('page_admin_TourManagement'));
   assert.ok(all.every(Boolean));
   const groups = buildDefaultPortalMenu('w').filter((row) => row.children.length);
   assert.ok(groups.every((row) => row.feature_id.startsWith(NAV_V2)));

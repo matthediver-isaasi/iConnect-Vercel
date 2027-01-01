@@ -1,3 +1,4 @@
+import { useGuidedWorkspace } from "@/hooks/useGuidedWorkspace";
 import React, { useState, useMemo, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -316,6 +317,7 @@ const hardcodedPublicPages = [
 ];
 
 export default function NavigationManagementPage() {
+  const { guided: guidedWorkspace } = useGuidedWorkspace();
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -519,8 +521,9 @@ export default function NavigationManagementPage() {
       name: `/internal-reports/${encodeURIComponent(report.object_id)}/${encodeURIComponent(report.report_id)}`,
       label: `Internal report: ${report.name} · ${report.object_name}`,
     }));
-    return [...hardcodedPublicPages, ...ieditPages, ...dynamicDirectories, ...reports].sort((a, b) => a.label.localeCompare(b.label));
-  }, [ieditPages, dynamicDirectories, internalReportCatalog]);
+    const builtIn = hardcodedPublicPages.filter(page => !(guidedWorkspace && page.name === 'TourManagement'));
+    return [...builtIn, ...ieditPages, ...dynamicDirectories, ...reports].sort((a, b) => a.label.localeCompare(b.label));
+  }, [ieditPages, dynamicDirectories, internalReportCatalog, guidedWorkspace]);
 
   const createMutation = useMutation({
     mutationFn: (data) => base44.entities.NavigationItem.create(data),

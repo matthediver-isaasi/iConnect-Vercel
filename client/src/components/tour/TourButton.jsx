@@ -1,20 +1,12 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { Sparkles } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useGuidedWorkspace } from "@/hooks/useGuidedWorkspace";
 
 export default function TourButton({ onClick }) {
   // New (self-serve) workspaces use Show me around instead of these older tours.
-  const { data } = useQuery({
-    queryKey: ['standard-tours', 'guided'],
-    queryFn: async () => {
-      const response = await fetch('/api/tenant/tours', { credentials: 'include' });
-      return response.ok ? response.json() : null;
-    },
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
-  if (data?.guided) return null;
+  const { guided } = useGuidedWorkspace();
+  if (guided) return null;
   return (
     <Button
       onClick={onClick}

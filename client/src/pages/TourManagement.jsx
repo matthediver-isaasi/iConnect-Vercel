@@ -15,8 +15,17 @@ import { Sparkles, Plus, Edit, Trash2, GripVertical, ArrowUp, ArrowDown } from "
 import { toast } from "sonner";
 import { useMemberAccess } from "@/hooks/useMemberAccess";
 import { createPageUrl } from "@/utils";
+import { Navigate } from "react-router-dom";
+import { useGuidedWorkspace } from "@/hooks/useGuidedWorkspace";
 
-export default function TourManagementPage() {
+export default function TourManagementRoute() {
+  // New workspaces use the standard tours instead of this editor.
+  const { guided, isLoading } = useGuidedWorkspace();
+  if (isLoading) return null;
+  return guided ? <Navigate to={createPageUrl('Dashboard')} replace /> : <TourManagementPage />;
+}
+
+function TourManagementPage() {
   const { isFeatureExcluded, isAccessReady } = useMemberAccess();
   const [accessChecked, setAccessChecked] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState(null);

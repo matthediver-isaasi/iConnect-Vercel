@@ -1,3 +1,4 @@
+import { useGuidedWorkspace } from "@/hooks/useGuidedWorkspace";
 import React, { useState, useMemo, useEffect } from "react";
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
@@ -251,6 +252,7 @@ const builtInPages = [
 ];
 
 export default function PortalMenuManagementPage() {
+  const { guided: guidedWorkspace } = useGuidedWorkspace();
   const navigationScope = usePortalNavigationScope();
   const quoteNaming = useQuoteNaming();
   const viewerKey = useTicketViewerKey(null);
@@ -458,13 +460,14 @@ export default function PortalMenuManagementPage() {
       ...customObjectDestinations,
       ...getCustomObjectReportPortalDestinations(customObjectDestinations),
       ...getInternalReportMenuDestinations(internalReportsError ? [] : internalReportCatalog, window.location.origin),
-    ].filter(item => isBnmsTenant || !isNmcReportDestination(item)).sort((a, b) => {
+    ].filter(item => (isBnmsTenant || !isNmcReportDestination(item))
+      && !(guidedWorkspace && item.value === 'TourManagement')).sort((a, b) => {
       // Keep "_none" at top
       if (a.value === "_none") return -1;
       if (b.value === "_none") return 1;
       return a.label.localeCompare(b.label);
     });
-  }, [ieditPages, dynamicDirectories, customObjectDestinations, internalReportCatalog, internalReportsError, isBnmsTenant, quoteNaming.singular, quoteNaming.plural, quoteNaming.slug, voucherDefaultMenuLabel]);
+  }, [ieditPages, dynamicDirectories, customObjectDestinations, internalReportCatalog, internalReportsError, isBnmsTenant, quoteNaming.singular, quoteNaming.plural, quoteNaming.slug, voucherDefaultMenuLabel, guidedWorkspace]);
 
   const pageGroups = useMemo(
     () => groupPortalPages(availablePages, isLocked, ieditPages),

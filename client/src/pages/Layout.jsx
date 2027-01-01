@@ -118,6 +118,7 @@ import { returnToAdmin } from "@/lib/endMasquerade";
 import { useGettingStarted } from "@/hooks/useGettingStarted";
 import GettingStartedPanel from "@/components/getting-started/GettingStartedPanel";
 import StandardTour from "@/components/tour/StandardTour";
+import { useGuidedWorkspace } from "@/hooks/useGuidedWorkspace";
 import ShowMeAroundButton from "@/components/tour/ShowMeAroundButton";
 import SetupProgressBanner from "@/components/getting-started/SetupProgressBanner";
 import { usePortalNavigation } from "@/hooks/usePortalNavigation";
@@ -2904,6 +2905,11 @@ useEffect(() => {
     });
   }, [dynamicNavItems, isCustomSlug, articleDisplayName, urlSlug, getArticleListUrl, getMyArticlesUrl, isCustomMemberTerm, memberLabelPlural, getMemberListUrl, isFeatureExcluded, quoteNaming.singular, quoteNaming.plural, quoteNaming.slug]);
 
+  // New workspaces use the standard tours, so saved menus drop the older editor.
+  const { guided: guidedWorkspace } = useGuidedWorkspace({
+    enabled: Boolean(authResolved && sessionValidated && memberInfo?.id),
+  });
+
   // Filter navigation items based on member's excluded features
   // Inspect destinations too: a saved custom menu may carry an unrelated grant.
   const canDiscoverReportDestination = (item) => {
@@ -2922,6 +2928,7 @@ useEffect(() => {
     if (!item.isExternal && packageAccess.isLocked(item.url) === 'event-funnels') return [];
     if (item.url === createPageUrl("EventsMessaging")) return eventMessagingAvailable ? [item] : [];
     if (!canDiscoverReportDestination(item)) return [];
+    if (guidedWorkspace && item.url === createPageUrl("TourManagement")) return [];
     if (!item.subItems) return [item];
     const children = filterNavTree(item.subItems);
     return children.length ? [{ ...item, subItems: children }] : [];
