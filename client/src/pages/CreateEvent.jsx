@@ -2613,7 +2613,7 @@ export default function CreateEvent() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-sm text-slate-500">
-                            <span>{isGroupLimited ? "Free" : `£${ticket.price || "0.00"}`}</span>
+                            <span>{isGroupLimited || ticket.is_free ? "Free" : `£${ticket.price || "0.00"}`}</span>
                             {!isGroupLimited && (
                               <>
                                 <span className="text-slate-300">|</span>
