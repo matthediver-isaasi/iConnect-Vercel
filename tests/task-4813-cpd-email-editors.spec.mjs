@@ -316,7 +316,7 @@ test("isolated certificate email preview displays inert survey text without send
       const body = options.body ? JSON.parse(options.body) : null;
       window.__certificateRequests.push({ method, body });
       if (method === "GET") return new Response(JSON.stringify({
-        available: true, can_send: true, fingerprint: "preview-fingerprint",
+        available: true, can_send: true, can_preview_email: true, fingerprint: "preview-fingerprint",
         attendee_name: "Booked Guest", recipient: "booking@example.test",
         email_is_default: false, email_template_name: "Event-wide CPD email",
       }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -431,7 +431,8 @@ test("isolated guest browser keeps fragment grant through transient failure and 
     form: { id: "form-1", tenant_id: tenant.id, is_active: true, form_type: "survey",
       survey_settings: { status: "published", current_version: 1 } },
     survey_version: { form_id: "form-1", tenant_id: tenant.id, version_number: 1,
-      fields: [{ id: "rating", type: "score", label: "Rating" }], pages: [], visibility_rules: [],
+      fields: [{ id: "rating", type: "score", label: "Rating" },
+        { id: "contact", type: "email", label: "Your email" }], pages: [], visibility_rules: [],
       survey_settings: { response_identity: "anonymous" } },
     event: { id: "event-1", tenant_id: tenant.id, title: "Fixture workshop" },
   };
@@ -493,7 +494,8 @@ test("isolated guest browser keeps fragment grant through transient failure and 
   offline = false;
   const active = await requestAssignment();
   expect(active.status).toBe(200);
-  expect(active.data.invitation_prefill.email).toBe("booking@example.test");
+  // Prefill is keyed by published field ID; unmappable fields stay blank.
+  expect(active.data.invitation_prefill.values).toEqual({ contact: "booking@example.test" });
   expect(active.data.form.fields[0].id).toBe("rating");
   expect(active.capability).toBe(grant);
   expect(requests.every(request => request.grant === grant && !request.url.includes(grant))).toBe(true);
