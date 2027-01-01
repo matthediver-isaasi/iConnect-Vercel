@@ -725,14 +725,14 @@ export async function processDueMemberContentReindexJobs({
   tenantIds = null,
   embeddingBudget = null,
   deadlineMs = null,
+  concurrency = 1,
 } = {}) {
   if (!supabase || !openai) return { processed: 0, errors: 0 };
   const selected = await selectDueReindexJobs(supabase, { limit, tenantIds });
   const result = { processed: 0, errors: 0, deferred: 0, details: [] };
-  for (const job of selected) {
-    if (deadlineMs != null && Date.now() >= deadlineMs) break;
+  const handle = async (job) => {
     const cfg = CONTENT_TYPE_CONFIG[job.content_type];
-    if (!cfg) continue;
+    if (!cfg) return;
     try {
       let query = supabase
         .from(cfg.table)
@@ -764,15 +764,15 @@ export async function processDueMemberContentReindexJobs({
           code: summary.code || MEMBER_CONTENT_CLAIM_BUSY,
           deferred: true, retryable: true, error: 'Source claim is busy; retry under a fresh claim',
         });
-        break;
+        return;
       }
-      if (summary?.partial) continue;
+      if (summary?.partial) return;
       result.processed++;
     } catch (err) {
       // Out of this run's allowance, not a fault: leave it due for the next run.
       if (err?.code === 'MEMBER_CONTENT_EMBEDDING_BUDGET') {
         result.deferred++;
-        continue;
+        return;
       }
       const stale = isMemberContentGenerationStale(err);
       if (stale) result.deferred++;
@@ -790,13 +790,17 @@ export async function processDueMemberContentReindexJobs({
           deferred: true, retryable: true, error: err.message,
           embeddingChunksSpent: err.embeddingChunksSpent || 0,
         });
-        break;
+        return;
       }
       console.error(
         `[processDueMemberContentReindexJobs] ${job.content_type}/${job.source_id} error:`,
         err?.message || err
       );
     }
+  };
+  for (let next = 0; next < selected.length && !result.stopReason; next += concurrency) {
+    if (deadlineMs != null && Date.now() >= deadlineMs) break;
+    await Promise.all(selected.slice(next, next + concurrency).map(handle));
   }
   return result;
 }

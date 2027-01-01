@@ -17,6 +17,7 @@ import { snapshotOf } from './sampleContent.js';
 import { demoConferenceOwner } from './libraryDemoConference.js';
 import { normalizePersona } from '../../shared/onboardingOptions.js';
 import { itemAssetIds } from '../../shared/industryContent.js';
+import { requestWorkspaceIndexing } from './workspaceIndexingRequest.js';
 
 export const JOB_TABLE = 'sample_provision_job';
 /** Used when the chosen industry has nothing to give. */
@@ -330,7 +331,7 @@ const defaultStorageCheck = async (tenantId, size) => (await import('./planQuota
  * Do as much of the job as fits in `budgetMs`. Safe to call repeatedly and from
  * two places at once: only the holder of the lease works.
  */
-export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = Date.now, checkStorage = defaultStorageCheck } = {}) {
+export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = Date.now, checkStorage = defaultStorageCheck, onComplete = requestWorkspaceIndexing } = {}) {
   const started = clock();
   const token = randomUUID();
   const iso = (ms) => new Date(ms).toISOString();
@@ -365,9 +366,10 @@ export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = D
       if (!await save({ position, skipped, lease_until: iso(clock() + LEASE_MS) })) return publicJob(await loadJob(db, tenantId));
       if (clock() - started >= budgetMs) break;
     }
-    await save(position >= job.operations.length
-      ? { status: 'complete', operations: [], error: null, ...release }
-      : release);
+    const finished = position >= job.operations.length;
+    const saved = await save(finished ? { status: 'complete', operations: [], error: null, ...release } : release);
+    // The copied content is queued for the AI assistant: index it straight away.
+    if (finished && saved) await onComplete(tenantId);
   } catch (error) {
     console.error(`[libraryProvisioner] step ${position} failed:`, error.message);
     await save({ status: 'failed', error: FAILED, attempts: (job.attempts || 0) + 1, ...release });
