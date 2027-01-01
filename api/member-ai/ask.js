@@ -51,6 +51,10 @@ import {
   selectContextChunks,
 } from '../_lib/memberAiRanking.js';
 import {
+  SOURCE_FAMILIES, PER_FAMILY_CANDIDATES, loadDiscoveryProfile, wantsUpcoming,
+  isPastEvent, todayIn, balanceByFamily,
+} from '../_lib/memberAiDiscovery.js';
+import {
   looksLikeStructuredQuestion,
   buildPlannerMessages,
   fetchStructuredPrefFields,
@@ -148,13 +152,14 @@ export function sanitizeHistory(raw) {
 // Only the citation cards built from revalidated live source rows are allowed
 // to contribute source dates to the synthesis prompt. Indexed timestamps and
 // user/tenant-authored dates are not evidence of publication or update.
-export function buildAuthorizedContentContext(chunks, sourceByKey) {
+export function buildAuthorizedContentContext(chunks, sourceByKey, { isPast = () => false } = {}) {
   return chunks.map((chunk) => {
     const source = sourceByKey.get(`${chunk.content_type}:${chunk.source_id}`);
     const label = CONTENT_TYPE_LABEL[chunk.content_type] || 'Item';
     const dates = (source?.dates || [])
       .map(({ label: dateLabel, value }) => ` (${dateLabel}: ${value})`).join('');
-    return `[${source.citationId}] ${label}: "${chunk.title}"${dates}\n${chunk.content}`;
+    const past = isPast(chunk) ? ' (this event has already taken place)' : '';
+    return `[${source.citationId}] ${label}: "${chunk.title}"${dates}${past}\n${chunk.content}`;
   }).join('\n\n---\n\n');
 }
 
@@ -715,6 +720,24 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
       )
     );
 
+    // Self-service workspaces also search each kind of content on its own, so
+    // an answer can draw on more than whichever kind matches the wording best.
+    const discovery = await loadDiscoveryProfile(supabase, ctx.tenantId);
+    if (discovery.guided) {
+      const familyResults = await Promise.all(SOURCE_FAMILIES
+        .map((family) => family.types.filter((type) => allowedContentTypes.includes(type)))
+        .filter((types) => types.length)
+        .map((types) => supabase.rpc('match_member_content_chunks', {
+          query_embedding: embResp.data[0].embedding,
+          p_tenant_id: ctx.tenantId,
+          match_count: PER_FAMILY_CANDIDATES,
+          p_query_text: question,
+          ...searchAccess,
+          p_allowed_content_types: types,
+        })));
+      matchResults.push(...familyResults);
+    }
+
     // Merge/dedupe candidates across queries, keeping each chunk's best
     // similarity. This all happens BEFORE the visibility filter.
     for (const r of matchResults) {
@@ -726,8 +749,10 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
     const now = new Date();
     const visibilityCtx = { ...preRankVisibilityCtx, now };
 
+    // "What's new this month?" matches every item only weakly.
+    const similarityFloor = discovery.guided && isRecencyQuestion(question) ? 0.05 : MIN_SIMILARITY;
     const aboveFloor = candidates.filter(
-      (m) => (m.similarity ?? 0) >= MIN_SIMILARITY
+      (m) => (m.similarity ?? 0) >= similarityFloor
     );
     let visible = aboveFloor.filter((m) =>
       isChunkVisibleToMember(m, visibilityCtx)
@@ -770,7 +795,7 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
             candidates: candidates.length,
             droppedBySimilarityFloor: candidates.length - aboveFloor.length,
             droppedByVisibility: aboveFloor.length - visible.length,
-            similarityFloor: MIN_SIMILARITY,
+            similarityFloor,
             topSimilarities: topSims,
           })
       );
@@ -780,7 +805,12 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
 
     // --- Recency-aware re-rank (strictly AFTER the visibility filter) ---
     const recency = isRecencyQuestion(question);
-    const ranked = rerankByRecency(visible, { recency, now });
+    let ranked = rerankByRecency(visible, { recency, now });
+    const isPast = (chunk) => discovery.guided && isPastEvent(chunk, { now, timezone: discovery.timezone });
+    if (discovery.guided) {
+      if (wantsUpcoming(question)) ranked = ranked.filter((chunk) => !isPast(chunk));
+      ranked = balanceByFamily(ranked);
+    }
 
     // --- Select context chunks with a per-source cap so one source can't
     // crowd out the rest; backfill from leftovers if under budget. ---
@@ -801,9 +831,9 @@ export async function handleMemberAiAsk(req, res, { publicOnly = false } = {}) {
     // --- Ground the chat model on the accessible context only ---
     // Each excerpt carries its published/event date so the model can frame
     // "latest"/"recent" answers against real dates.
-    const context = buildAuthorizedContentContext(citeable, sourceByKey);
+    const context = buildAuthorizedContentContext(citeable, sourceByKey, { isPast });
 
-    const todayStr = now.toLocaleDateString('en-GB', {
+    const todayStr = discovery.guided ? todayIn(now, discovery.timezone) : now.toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',

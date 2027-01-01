@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolveMemberAiRetrievalContext, memberAiRetrievalArguments, MEMBER_AI_RPC_ARGUMENTS } from './memberAiRetrieval.js';
 import { isChunkVisibleToMember } from './memberContentVisibility.js';
 import * as ranking from './memberAiRanking.js';
+import * as discovery from './memberAiDiscovery.js';
 import * as contentAccess from './memberContentAccess.js';
 import * as answerHelpers from './memberAiAnswer.js';
 import { fetchCategoriesWithAccess, computeHiddenSubcategories } from './resourceCategoryAccess.js';
@@ -82,7 +83,7 @@ function handler(dependencies) {
     .replace(/^export function /gm, 'function ')
     .replace('export default async function handler', 'async function handler').replace(/^export default packageGated\(\w+\);$/m, '');
   const injected = {
-    ...contentAccess, ...answerHelpers,
+    ...contentAccess, ...answerHelpers, ...discovery,
     fetchCategoriesWithAccess, computeHiddenSubcategories,
     buildResponsePolicyInstructions, noEvidenceResponse,
     loadTenantAiAssistant: async () => ({ enabled: true, responsePolicy: normalizeResponsePolicy(null) }),

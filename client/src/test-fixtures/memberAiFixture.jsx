@@ -38,6 +38,15 @@ window.fetch = async (input,init={}) => {
   let data;
   if (url.pathname.includes('persona') || url.pathname.includes('assistant-settings')) {
     data={name:'Fixture Assistant',description:'Isolated UI fixture — not real authentication or provider output'};
+  } else if (url.pathname==='/api/member-ai/config') {
+    // ?discovery shows the welcome screen self-service workspaces get.
+    const questions = ['What are the latest developments in my profession?','How can I develop my leadership skills?','What should I know about inclusive practice?','What workshops or learning events are coming up?','How can I get started with mentoring?','What’s new across my membership this month?','Which resources could help me support volunteers in a smaller organisation with limited time?'];
+    data = new URLSearchParams(location.search).has('discovery')
+      ? {guided:true,pages:false,types:['news','articles','resources','events'],cards:questions.map((question,i)=>({
+        id:`q${i}`,question,topic:['Industry insights','Professional development','Good practice'][i%3],
+        icon:['insights','development','practice'][i%3],sources:['news','articles','resources'].slice(0,1+(i%3)),
+      }))}
+      : {guided:false};
   } else if (url.pathname==='/api/member-ai/ask') {
     data=answer;
   } else if (url.pathname.startsWith('/api/member-ai/conversations')) {

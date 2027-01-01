@@ -18,6 +18,7 @@ import { demoConferenceOwner } from './libraryDemoConference.js';
 import { normalizePersona } from '../../shared/onboardingOptions.js';
 import { itemAssetIds } from '../../shared/industryContent.js';
 import { requestWorkspaceIndexing } from './workspaceIndexingRequest.js';
+import { SETTINGS_KEY } from './memberAiSuggestions.js';
 
 export const JOB_TABLE = 'sample_provision_job';
 /** Used when the chosen industry has nothing to give. */
@@ -313,6 +314,12 @@ export async function writeRows(db, tenantId, table, operations, failedFiles) {
   return skipped;
 }
 
+/** Kept in the workspace's settings; removing sample content clears them. */
+async function writeSuggestions(db, tenantId, items) {
+  const tenant = must(await db.from('tenant').select('settings').eq('id', tenantId).single());
+  must(await db.from('tenant').update({ settings: { ...(tenant.settings || {}), [SETTINGS_KEY]: items } }).eq('id', tenantId));
+}
+
 /** The next operations that can be done together. */
 function nextStep(operations, position) {
   const first = operations[position];
@@ -352,7 +359,9 @@ export async function runProvisionJob(db, tenantId, { budgetMs = 6000, clock = D
     while (position < job.operations.length) {
       const step = nextStep(job.operations, position);
       const found = [];
-      if (step[0].kind === 'asset') {
+      if (step[0].kind === 'suggestions') {
+        await writeSuggestions(db, tenantId, step[0].items);
+      } else if (step[0].kind === 'asset') {
         found.push(...await copyFiles(db, tenantId, step, { checkStorage }));
       } else {
         const failedFiles = skipped.map((entry) => entry.path).filter(Boolean);

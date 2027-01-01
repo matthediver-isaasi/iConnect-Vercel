@@ -1,7 +1,8 @@
 import { packageGated } from '../_lib/packageGate.js';
 import { supabase } from '../_lib/database.js';
 import { getTenantContext } from '../_lib/tenantContext.js';
-import { getSessionTenantUser } from '../_lib/session.js';
+import { getSessionMember, getSessionTenantUser } from '../_lib/session.js';
+import { viewerSuggestions } from '../_lib/memberAiViewer.js';
 import { loadTenantAiAssistantConfig } from '../_lib/tenantAiAssistant.js';
 
 async function handler(req, res) {
@@ -13,6 +14,12 @@ async function handler(req, res) {
     if (!ctx?.isAuthenticated) return res.status(401).json({ error: 'Authentication required' });
     if (ctx.tenantMismatch) return res.status(401).json({ error: 'Authentication required' });
     if (!ctx.tenantId) return res.status(400).json({ error: 'Workspace context required' });
+    if (req.query?.view === 'suggestions') {
+      const { status, body } = await viewerSuggestions({
+        db: supabase, req, ctx, getSessionMember, getSessionTenantUser,
+      });
+      return res.status(status).json(body);
+    }
     const config = await loadTenantAiAssistantConfig(ctx.tenantId);
     // Portal members need the public persona, not private tenant prompt instructions.
     // A tenantUserId in context alone is not authorization: verify the session now.

@@ -5,6 +5,7 @@
  * data refers to it, when it no longer matches what was seeded, or when any of
  * those cannot be established. Removal can be repeated safely.
  */
+import { SETTINGS_KEY as SUGGESTIONS_KEY } from './memberAiSuggestions.js';
 import { supabase } from './database.js';
 import { getPersonaPack } from './personaSeedPacks.js';
 import { ABSENT, SAMPLE_FLAG_TABLES, sampleAddress } from './sampleGuard.js';
@@ -492,6 +493,15 @@ export async function listSampleContent(tenantId, { db = supabase } = {}) {
   };
 }
 
+/** The assistant's sample question cards go with the content they ask about. */
+async function removeSampleSuggestions(db, tenantId) {
+  const { data, error } = await db.from('tenant').select('settings').eq('id', tenantId).single();
+  if (error || !data?.settings?.[SUGGESTIONS_KEY]) return;
+  const { [SUGGESTIONS_KEY]: _samples, ...settings } = data.settings;
+  const saved = await db.from('tenant').update({ settings }).eq('id', tenantId);
+  if (saved.error) console.warn('[sampleContent] could not remove sample suggestions:', saved.error.message);
+}
+
 export async function removeSampleContent(tenantId, { db = supabase } = {}) {
   if (!tenantId || !db) return { success: false };
   const { data: tenant, error: tenantError } = await db.from('tenant')
@@ -606,5 +616,6 @@ export async function removeSampleContent(tenantId, { db = supabase } = {}) {
 
   const files = await removeFiles(db, tenantId, assets, kept);
   if (files) removed.file = files;
+  await removeSampleSuggestions(db, tenantId);
   return { success: true, removed, kept };
 }

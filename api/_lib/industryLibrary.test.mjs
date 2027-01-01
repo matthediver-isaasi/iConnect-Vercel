@@ -95,7 +95,7 @@ test('owner authoring works end to end for every content type', async () => {
   assert.equal(page.content.body, '<p>Hi</p>');
   await save('resource_category', { subcategories: 'One\nTwo', appliesTo: 'all' });
   await save('news', { subcategories: 'Two', summary: 's', body: '<p>b</p>', publishedDaysAgo: 3, author: member.library_key });
-  await save('article', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3 });
+  const article = await save('article', { summary: 's', body: '<p>b</p>', publishedDaysAgo: 3 });
   await save('resource', { description: 'd', resourceType: 'document', document: document.id, image: image.id });
   const speaker = await save('speaker', { biography: 'b', photo: image.id });
   const event = await save('event', { summary: 's', eventKind: 'webinar', format: 'online', startsInDays: 30, startTime: '10:00', durationMinutes: 60, speakers: [speaker.library_key] });
@@ -129,6 +129,7 @@ test('owner authoring works end to end for every content type', async () => {
   await save('proposal', { opportunity: deal.library_key, items: 'a | 1 | 2' });
   await save('project_board', { description: 'd', lists: 'To do: a' });
   await save('due_diligence', { form: form.library_key, checks: 'c' });
+  await save('ask_suggestion', { order: 1, sources: [article.library_key, event.library_key] });
 
   assert.equal((await post({ action: 'save_item', industryId, item: { type: 'organisation', title: 'x', content: { logo: document.id } } })).status, 400, 'a document is not a logo');
   assert.deepEqual((await get({ industry: industryId, view: 'preflight' })).body.issues, []);

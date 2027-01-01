@@ -264,6 +264,16 @@ export const CONTENT_TYPES = [
     whole('daysAfter', 'Days after the discussion started', 0, 365, { required: true, initial: 1 }),
   ]),
   ...moduleTypes({ text, long, rich, whole, money, choice, ref, refList, image, type }),
+  // The title is the question a member sees.
+  type('ask_suggestion', 'Ask assistant suggestion', 'Ask assistant suggestions', 'website_cms', 'ai-tools', [
+    text('topic', 'Short topic label', { max: 40 }),
+    choice('icon', 'Icon', [['insights', 'Industry insights'], ['development', 'Professional development'], ['practice', 'Good practice'], ['learning', 'Learning'], ['career', 'Career'], ['updates', 'Updates'], ['resources', 'Resources']], { initial: 'insights' }),
+    whole('order', 'Display order (lowest first)', 1, 999, { required: true, initial: 1 }),
+    refList('sources', 'Content that answers it', ['news', 'article', 'resource', 'event', 'conference'], {
+      required: true, max: 8,
+      hint: 'Write the title as a natural question a member would ask about the industry, practice, learning or events, never about using the software. Choose only content that genuinely answers it, mixing news, articles, resources and events where possible.',
+    }),
+  ]),
 ];
 
 const byKey = new Map(CONTENT_TYPES.map((t) => [t.key, t]));

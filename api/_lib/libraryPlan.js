@@ -172,6 +172,31 @@ function pageDesign({ headline, subheadline, image, body }) {
   });
 }
 
+const SUGGESTION_SOURCES = { news: 'news_post', article: 'blog_post', resource: 'resource', event: 'event', conference: 'complex_event' };
+
+/**
+ * The question cards, pointing at this workspace's own copies of the content.
+ * A question none of whose content is being created is left out.
+ */
+function askSuggestions({ of, rows, id, tenantId }) {
+  const created = new Set(rows.map((operation) => `${operation.table}:${operation.row.id}`));
+  const wanted = of('ask_suggestion');
+  if (!wanted.length) return [];
+  const byKey = new Map(Object.keys(SUGGESTION_SOURCES).flatMap((type) => of(type).map((item) => [item.key, type])));
+  const items = wanted.flatMap((item) => {
+    const sources = [item.content.sources || []].flat().flatMap((key) => {
+      const table = SUGGESTION_SOURCES[byKey.get(key)];
+      const recordId = table && id(table, key);
+      return recordId && created.has(`${table}:${recordId}`) ? [{ type: table, id: recordId }] : [];
+    });
+    return sources.length ? [{
+      id: stableId(tenantId, 'ask_suggestion', item.key), question: item.title,
+      topic: item.content.topic || '', icon: item.content.icon || '', order: Number(item.content.order) || 1, sources,
+    }] : [];
+  });
+  return items.length ? [{ kind: 'suggestions', items }] : [];
+}
+
 /**
  * The records and files to create, in order.
  *
@@ -442,6 +467,8 @@ export function buildOperations(selection, {
     });
   }
 
+  const suggestions = askSuggestions({ of, rows, id, tenantId });
+
   const ORDER = ['preference_field', 'membership_tier_config', 'organization', 'member', 'organization_preference_value',
     'member_preference_value', 'resource_category', 'resource', 'news_post', 'blog_post', 'i_edit_page', ...MODULE_TABLES, ...MODULE_ORDER];
   rows.sort((a, b) => ORDER.indexOf(a.table) - ORDER.indexOf(b.table));
@@ -455,7 +482,7 @@ export function buildOperations(selection, {
     const total = rows.filter((operation) => tables.includes(operation.table)).length;
     if (total) summary[type] = total;
   }
-  return { operations: [...files.values(), ...rows], summary, notes };
+  return { operations: [...files.values(), ...rows, ...suggestions], summary, notes };
 }
 
 export const typeLabel = labelOf;

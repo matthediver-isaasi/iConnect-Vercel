@@ -48,6 +48,7 @@ import {
   X,
 } from "lucide-react";
 import dougalAvatar from "/dougal-avatar.webp";
+import { AskScope, AskWelcome } from "./AskWelcome";
 
 const TYPE_ICON = {
   resource: FileText,
@@ -129,6 +130,17 @@ async function fetchConversation(id, tenantId, signal) {
     error.code = body?.code;
     throw error;
   }
+  return res.json();
+}
+
+// Question cards and the newer welcome screen, where the server turns them on.
+async function fetchSuggestions(tenantId, signal) {
+  const res = await fetch("/api/member-ai/config?view=suggestions", {
+    credentials: "include",
+    headers: tenantHeaders(tenantId),
+    signal,
+  });
+  if (!res.ok) throw new Error("Failed to load suggestions");
   return res.json();
 }
 
@@ -255,6 +267,15 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
       onOpenChange(false);
     }
   }, [listQuery.error, detailQuery.error, queryClient, onOpenChange]);
+
+  const suggestionsQuery = useQuery({
+    queryKey: ["/member-ai-suggestions", tenantId, identityKey],
+    queryFn: ({ signal }) => fetchSuggestions(tenantId, signal),
+    enabled: open,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+  const discovery = suggestionsQuery.data?.guided ? suggestionsQuery.data : null;
 
   // Hydrate turns when a selected conversation's thread arrives.
   useEffect(() => {
@@ -383,22 +404,28 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
 
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      // A conversation follows its newest message; the welcome screen starts at the top.
+      scrollRef.current.scrollTop = turns.length || askMutation.isPending ? scrollRef.current.scrollHeight : 0;
     }
   }, [turns, askMutation.isPending]);
 
-  const handleAsk = (e) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (q.length < 3 || askMutation.isPending || !config.enabled) return;
+  const submitting = useRef(false);
+  const submitQuestion = (q) => {
+    // The ref stops a second click before the pending state is drawn.
+    if (q.length < 3 || askMutation.isPending || submitting.current || !config.enabled) return;
+    submitting.current = true;
     const history = turns.map((t) => ({ role: t.role, content: t.content }));
     askMutation.mutate({
       question: q,
       history,
       conversationId: activeConversationId,
       tenantId,
-    });
+    }, { onSettled: () => { submitting.current = false; } });
     setQuestion("");
+  };
+  const handleAsk = (e) => {
+    e.preventDefault();
+    submitQuestion(question.trim());
   };
 
   const handleNewChat = () => {
@@ -490,7 +517,9 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
               </DialogTitle>
               <DialogDescription className="mt-0.5 whitespace-pre-wrap break-words" data-testid="text-member-ai-description">
                 {aiDescription ||
-                  "Your AI guide to everything in the member portal."}
+                  (discovery
+                    ? "Your AI guide to the knowledge within your membership."
+                    : "Your AI guide to everything in the member portal.")}
               </DialogDescription>
               <Popover>
                 <PopoverTrigger asChild>
@@ -508,6 +537,9 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
                   className="w-[min(20rem,calc(95vw-2rem))]"
                   data-testid="popover-member-ai-explainer"
                 >
+                  {discovery ? (
+                    <AskScope aiName={aiName} types={discovery.types} pages={discovery.pages} />
+                  ) : (
                   <div className="space-y-3 text-sm">
                     <p className="font-semibold text-foreground">
                       Where {aiName}'s answers come from
@@ -551,6 +583,7 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
                       </li>
                     </ul>
                   </div>
+                  )}
                 </PopoverContent>
               </Popover>
             </div>
@@ -689,7 +722,17 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
                 </div>
               )}
 
-              {isEmpty && (
+              {isEmpty && discovery && (
+                <AskWelcome
+                  aiName={aiName}
+                  types={discovery.types}
+                  cards={discovery.cards}
+                  disabled={!config.enabled}
+                  onAsk={submitQuestion}
+                />
+              )}
+
+              {isEmpty && !discovery && !suggestionsQuery.isLoading && (
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                   <div className="rounded-full bg-primary/10 p-4 text-primary">
                     <Sparkles className="h-7 w-7" />
@@ -820,7 +863,7 @@ export default function MemberAiAssistant({ open, onOpenChange, config, identity
                 type="text"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder={`Ask ${aiName} anything...`}
+                placeholder={discovery ? "Ask about your profession, industry or membership\u2026" : `Ask ${aiName} anything...`}
                 className="min-w-0 flex-1"
                 autoFocus
                 data-testid="input-member-ai-ask"
