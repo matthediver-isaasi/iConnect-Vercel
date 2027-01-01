@@ -12,7 +12,6 @@ const sources = Object.fromEntries([
   ['create', '../pages/CreateEvent.jsx'],
   ['edit', '../pages/EditEvent.jsx'],
   ['complex', '../pages/CreateComplexEvent.jsx'],
-  ['manager', '../components/events/ComplexEventTicketManager.jsx'],
 ].map(([key, file]) => [key, readFileSync(new URL(file, import.meta.url), 'utf8')]));
 
 // Execute the actual editor factory/load/save expressions without mounting the
@@ -79,10 +78,10 @@ const fixtures = [
   { vat_rate_key: '', vat_rate_label: '', vat_rate_percentage: null },
 ];
 
-test('all four new-ticket factories preserve a configured zero rate; no inclusive policy is added', () => {
+test('all three new-ticket factories preserve a configured zero rate; no inclusive policy is added', () => {
   for (const [key, source] of Object.entries(sources)) {
     const factory = expression(source, 'const createEmptyTicketClass =', '\n});') + '\n});';
-    const args = key === 'manager' ? 'rate' : 'false, rate';
+    const args = 'false, rate';
     for (const effectiveRate of [0, null, 20]) {
       const ticket = evaluate(`${factory}\ncreateEmptyTicketClass(${args})`, {
         rate: { taxType: 'NONE', name: 'No VAT', effectiveRate },

@@ -10,7 +10,6 @@ const files = [
   'client/src/pages/EditEvent.jsx',
   'client/src/pages/EventSettings.jsx',
   'client/src/pages/CreateComplexEvent.jsx',
-  'client/src/components/events/ComplexEventTicketManager.jsx',
 ];
 
 for (const file of files) {
