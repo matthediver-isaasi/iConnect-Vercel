@@ -4,7 +4,8 @@ import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { placeCard } from '@/lib/tourPlacement';
 import { readLocalSeen, START_TOUR_EVENT, useStandardTours } from '@/hooks/useStandardTours';
-import { hasSeen } from '@shared/standardTours.js';
+import { useSearchParams } from 'react-router-dom';
+import { hasSeen, tourMatchesPath } from '@shared/standardTours.js';
 import { ICONNECT_BRAND } from '@/lib/iconnectBrand';
 
 const CARD_WIDTH = 360;
@@ -24,8 +25,7 @@ export function findTarget(step) {
   return null;
 }
 
-const autoMatches = (tour, path) => !tour.autoPaths
-  || tour.autoPaths.includes(path.toLowerCase().replace(/(.)\/$/, '$1'));
+const autoMatches = (tour, path) => !tour.autoPaths || tourMatchesPath(tour, path);
 
 function TourCard({ tour, steps, theme, onClose }) {
   const [index, setIndex] = useState(0);
@@ -106,15 +106,21 @@ function TourCard({ tour, steps, theme, onClose }) {
 }
 
 /**
- * Plays the standard tour for one area: by itself the first time, and again from
- * the Show me around button. Closing it in any way is remembered.
+ * Plays the standard tours for one area: by itself the first time (at most one
+ * per page visit), again from Show me around, or when a link asks with ?tour=.
+ * Closing one in any way is remembered.
  */
 export default function StandardTour({ area, viewer, enabled = true, path }) {
   const { tours, seen, remember } = useStandardTours({ area, viewer, enabled });
   const [playing, setPlaying] = useState(null);
   const offered = useRef(new Set());
+  const visited = useRef(null);
+  const [search, setSearch] = useSearchParams();
+  const asked = search.get('tour');
 
   const play = useCallback((tour) => {
+    // A page tour waits for its page to load.
+    if (tour.waitFor && !findTarget({ targets: [tour.waitFor] })) return false;
     const steps = tour.steps.filter((step) => !step.targets || findTarget(step));
     // Nothing to point at (a page without the menu): leave it for another page.
     if (!steps.some((step) => step.targets)) return false;
@@ -122,11 +128,12 @@ export default function StandardTour({ area, viewer, enabled = true, path }) {
     return true;
   }, []);
 
-  const next = seen && tours.find((tour) => autoMatches(tour, path)
-    && !hasSeen(tour, seen) && !hasSeen(tour, readLocalSeen(viewer)));
+  const requested = tours.find((tour) => tour.key === asked && autoMatches(tour, path));
+  const next = requested || (seen && visited.current !== path && tours.find((tour) => autoMatches(tour, path)
+    && !offered.current.has(`${viewer}:${tour.key}`) && !hasSeen(tour, seen) && !hasSeen(tour, readLocalSeen(viewer))));
 
   useEffect(() => {
-    if (!next || playing || offered.current.has(`${viewer}:${next.key}`)) return undefined;
+    if (!next || playing) return undefined;
     // Wait for the page, and never open on top of another pop-up.
     let tries = 0;
     const timer = setInterval(() => {
@@ -134,16 +141,26 @@ export default function StandardTour({ area, viewer, enabled = true, path }) {
       if (tries >= 10) clearInterval(timer);
       if (document.querySelector(OTHER_DIALOG) || !play(next)) return;
       clearInterval(timer);
+      visited.current = path;
       offered.current.add(`${viewer}:${next.key}`);
+      if (asked) {
+        setSearch((current) => { const rest = new URLSearchParams(current); rest.delete('tour'); return rest; }, { replace: true });
+      }
     }, 1200);
     return () => clearInterval(timer);
-  }, [next?.key, viewer, path, playing, play]);
+  }, [next?.key, viewer, path, playing, play, asked, setSearch]);
 
   useEffect(() => {
-    const replay = (event) => { if (event.detail?.area === area && tours[0]) play(tours[0]); };
+    // The tour for this page, otherwise the welcome.
+    const replay = (event) => {
+      if (event.detail?.area !== area) return;
+      const here = tours.find((tour) => tour.autoPaths && tourMatchesPath(tour, path));
+      const welcome = tours[0];
+      if (!(here && play(here)) && welcome) play(welcome);
+    };
     window.addEventListener(START_TOUR_EVENT, replay);
     return () => window.removeEventListener(START_TOUR_EVENT, replay);
-  }, [area, tours, play]);
+  }, [area, tours, path, play]);
 
   useEffect(() => { if (!enabled) setPlaying(null); }, [enabled]);
 

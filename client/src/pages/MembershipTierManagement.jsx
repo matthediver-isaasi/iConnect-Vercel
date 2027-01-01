@@ -4148,7 +4148,7 @@ export default function MembershipTierManagement() {
             </Button>
           )}
           {pageMode === 'list' && (
-            <Button variant="outline" onClick={handleCreateNew} data-testid="button-create-new">
+            <Button variant="outline" onClick={handleCreateNew} data-testid="button-create-new" data-tour="tiers-new">
               <PlusCircle className="w-4 h-4 mr-2" />
               New Structure
             </Button>
@@ -4170,7 +4170,7 @@ export default function MembershipTierManagement() {
       </div>
 
       {pageMode === 'list' ? (
-        <main data-testid="tier-structure-browser">
+        <main data-testid="tier-structure-browser" data-tour="tiers-list">
           {loadingConfig ? (
             <div className="flex items-center justify-center rounded-xl border bg-card py-16" aria-live="polite">
               <div className="mr-3 h-6 w-6 animate-spin rounded-full border-b-2 border-primary" />

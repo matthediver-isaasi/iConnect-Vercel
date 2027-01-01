@@ -6,6 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { ICONNECT_BRAND } from "@/lib/iconnectBrand";
 import PreviewMemberDialog from "./PreviewMemberDialog";
 import RemoveSampleContent from "./RemoveSampleContent";
+import { tourForPath } from "@shared/standardTours.js";
 
 // Admin screens sit outside the portal's routes, so they need a full load.
 function GetStarted({ task }) {
@@ -44,6 +45,14 @@ function Task({ task, update }) {
                 <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => act("skip")}
                   disabled={update.isPending} aria-label={`Skip: ${task.label}`} data-testid={`button-skip-${task.key}`}>
                   Skip
+                </Button>
+              )}
+              {task.link && tourForPath(task.link) && (
+                <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
+                  <Link to={`${task.link}?tour=${tourForPath(task.link).key}`} aria-label={`Show me: ${task.label}`}
+                    data-testid={`link-show-${task.key}`}>
+                    Show me
+                  </Link>
                 </Button>
               )}
               {task.link && <GetStarted task={task} />}
@@ -125,13 +134,13 @@ export default function GettingStartedPanel({ guide, update, variant = "banner",
         <span>{percent}%</span>
       </div>
 
-      <ul className="mt-3 border-t pt-2">
+      <ul className="mt-3 border-t pt-2" data-tour="guide-tasks">
         {guide.tasks.map((task) => <Task key={task.key} task={task} update={update} />)}
       </ul>
       {update.isError && <p role="alert" className="mt-2 text-sm text-destructive">{update.error.message}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
-        <Button variant="outline" size="sm" onClick={() => setPreview(true)} data-testid="button-preview-member">
+        <Button variant="outline" size="sm" onClick={() => setPreview(true)} data-testid="button-preview-member" data-tour="guide-preview">
           <Eye className="mr-2 h-4 w-4" /> Preview member experience
         </Button>
         <RemoveSampleContent present={guide.sampleContentPresent} />

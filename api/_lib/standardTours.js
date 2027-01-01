@@ -45,7 +45,8 @@ export function createToursHandler({ db, getContext, isAdmin, getSession, getAcc
 
       const area = req.query?.area === 'admin' ? 'admin' : 'portal';
       const none = { tours: [], seen: {} };
-      if (area === 'admin' && !(await isAdmin(ctx))) return res.status(200).json(none);
+      const admin = await isAdmin(ctx);
+      if (area === 'admin' && !admin) return res.status(200).json(none);
       // Only self-serve workspaces; established ones are left exactly as they are.
       const { data: tenant, error: tenantError } = await db.from('tenant')
         .select('onboarding_data').eq('id', ctx.tenantId).maybeSingle();
@@ -58,7 +59,7 @@ export function createToursHandler({ db, getContext, isAdmin, getSession, getAcc
       const seen = {};
       for (const row of rows || []) seen[row.tour_key] = Math.max(seen[row.tour_key] || 0, row.version);
       const access = await getAccess(ctx.tenantId);
-      return res.status(200).json({ tours: toursFor(area, access), seen });
+      return res.status(200).json({ tours: toursFor(area, access, undefined, { admin }), seen });
     } catch (error) {
       console.warn('[tours] failed:', error.message);
       return res.status(503).json({ error: 'Tours are unavailable just now' });

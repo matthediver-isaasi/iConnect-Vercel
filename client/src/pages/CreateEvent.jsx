@@ -1469,7 +1469,7 @@ export default function CreateEvent() {
           )}
 
           {/* Event Status Selector */}
-          <Card className="border-slate-200 shadow-sm mb-6">
+          <Card data-tour="event-status" className="border-slate-200 shadow-sm mb-6">
             <CardHeader className="pb-4">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Eye className="h-5 w-5 text-purple-600" />
@@ -1911,7 +1911,7 @@ export default function CreateEvent() {
             </Card>
           )}
 
-          <Card className="border-slate-200 shadow-sm mb-6">
+          <Card data-tour="event-details" className="border-slate-200 shadow-sm mb-6">
             <CardHeader className="pb-4">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-blue-600" />
@@ -2576,7 +2576,7 @@ export default function CreateEvent() {
 
           {/* Ticket Classes - Only shown for one-off events */}
           {!isProgramEvent && (
-            <Card className="border-slate-200 shadow-sm mb-6">
+            <Card data-tour="event-tickets" className="border-slate-200 shadow-sm mb-6">
               <CardHeader className="pb-4">
                 <div className="flex items-center justify-between">
                   <div>
@@ -3727,6 +3727,7 @@ export default function CreateEvent() {
               disabled={createEventMutation.isPending || checkingClashes}
               className="bg-blue-600 hover:bg-blue-700"
               data-testid="button-create-event"
+              data-tour="event-save"
             >
               {createEventMutation.isPending ? (
                 <>

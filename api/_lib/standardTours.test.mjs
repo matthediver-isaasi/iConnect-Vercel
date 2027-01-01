@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createToursHandler } from './standardTours.js';
-import { STANDARD_TOURS, toursFor, hasSeen } from '../../shared/standardTours.js';
+import { STANDARD_TOURS, toursFor, hasSeen, tourForPath } from '../../shared/standardTours.js';
 import { placeCard } from '../../client/src/lib/tourPlacement.js';
 
 const guided = { onboarding_data: { getting_started: { enabled_at: '2027-01-01' } } };
@@ -46,6 +46,15 @@ test('only self-serve workspaces, signed-in people and administrators get tours'
   assert.deepEqual((await call(fakeDb(), { method: 'GET' }, { session: { isMasquerading: true } })).body.tours, []);
 });
 
+test('page tours are for administrators and belong to one page', async () => {
+  const member = (await call(fakeDb(), { method: 'GET' }, { admin: false })).body.tours;
+  assert.deepEqual(member.map((tour) => tour.key), ['portal-welcome']);
+  const admin = (await call(fakeDb(), { method: 'GET' })).body.tours;
+  assert.ok(admin.some((tour) => tour.key === 'members'));
+  assert.equal(tourForPath('/CreateEvent?x=1').key, 'create-event');
+  assert.equal(tourForPath('/admin/branding'), null);
+});
+
 test('tours still work before the progress table is installed', async () => {
   const db = fakeDb({ progressError: { code: 'PGRST205', message: 'missing' } });
   assert.equal((await call(db, { method: 'GET' })).body.tours[0].key, 'portal-welcome');
@@ -69,7 +78,7 @@ test('every tour target is still marked in the app', () => {
     .filter((name) => name.endsWith('.jsx'))
     .map((name) => readFileSync(new URL(name, root), 'utf8')).join('\n');
   for (const tour of STANDARD_TOURS) {
-    for (const name of tour.steps.flatMap((step) => step.targets || [])) {
+    for (const name of [...tour.steps.flatMap((step) => step.targets || []), ...(tour.waitFor ? [tour.waitFor] : [])]) {
       assert.ok(source.includes(`data-tour="${name}"`), `${tour.key}: nothing is marked data-tour="${name}"`);
     }
   }

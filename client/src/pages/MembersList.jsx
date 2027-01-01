@@ -1741,6 +1741,7 @@ function MembersListPageInner({ access }) {
                 onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                 className="pl-9"
                 data-testid="input-search-members"
+                data-tour="members-search"
               />
             </div>
             <div className="relative mt-2" ref={filterSearchRef}>
@@ -1998,6 +1999,7 @@ function MembersListPageInner({ access }) {
                   onClick={() => setIsCreatingNew(true)}
                   className="gap-1"
                   data-testid="button-add-member"
+                  data-tour="members-add"
                 >
                   <Users className="w-4 h-4" />
                   Add {memberLabel}

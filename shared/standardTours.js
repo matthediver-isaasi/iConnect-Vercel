@@ -3,6 +3,8 @@
  * element marked data-tour="name" (the first visible of `targets`); a step with
  * no targets is centred. Steps whose target is not on screen are skipped, and a
  * `feature` on a tour or step hides it from plans without that feature.
+ * A tour with `waitFor` does not open until that element is on screen, and one
+ * with `admin` is only offered to administrators.
  * Raise `version` to show a changed tour to everyone again.
  */
 import { isOffered } from './onboardingOptions.js';
@@ -34,16 +36,95 @@ export const STANDARD_TOURS = [
       { targets: ['show-me-around'], title: 'Come back any time', body: 'Choose Show me around whenever you want to see this tour again.' },
     ],
   },
+  {
+    key: 'setup-checklist',
+    version: 1,
+    area: 'portal',
+    admin: true,
+    autoPaths: ['/workspace-guide'],
+    waitFor: 'guide-tasks',
+    steps: [
+      { targets: ['guide-tasks'], title: 'Your Getting started list', body: 'These are the first jobs worth doing. Each one ticks itself once it is done.' },
+      { targets: ['guide-preview'], title: 'See it as a member', body: 'Check what your members will see before you invite them.' },
+      { title: 'Help with each job', body: 'Choose Show me beside a job for a short tour, or Get started to go straight there.' },
+    ],
+  },
+  {
+    key: 'members',
+    version: 1,
+    area: 'portal',
+    admin: true,
+    autoPaths: ['/members', '/contacts', '/individuals', '/people'],
+    waitFor: 'members-add',
+    steps: [
+      { title: 'Your members', body: 'This is everyone in your organisation, with their details and status.' },
+      { targets: ['members-add'], title: 'Add someone', body: 'Create a record for a new person here.' },
+      { targets: ['members-search'], title: 'Find someone', body: 'Search by name or email to open a record.' },
+    ],
+  },
+  {
+    key: 'website-pages',
+    version: 1,
+    area: 'portal',
+    admin: true,
+    feature: 'website-builder',
+    autoPaths: ['/ieditpagemanagement'],
+    waitFor: 'pages-new',
+    steps: [
+      { title: 'Your website pages', body: 'Create and look after the pages of your website here.' },
+      { targets: ['pages-new'], title: 'Start a new page', body: 'Build a page yourself, block by block.' },
+      { targets: ['pages-ai'], title: 'Or let AI draft it', body: 'Describe the page you want and edit the draft it creates.' },
+      { targets: ['pages-search'], title: 'Find a page', body: 'Search your pages to open and edit one.' },
+    ],
+  },
+  {
+    key: 'create-event',
+    version: 1,
+    area: 'portal',
+    admin: true,
+    feature: 'standard-events',
+    autoPaths: ['/createevent'],
+    waitFor: 'event-details',
+    steps: [
+      { title: 'Create an event', body: 'Fill in this page from top to bottom. Nothing is saved until you choose Save.' },
+      { targets: ['event-details'], title: 'The basics', body: 'Give the event a clear title and description.' },
+      { targets: ['event-status'], title: 'Who can see it', body: 'Choose when and how members can access the event.' },
+      { targets: ['event-tickets'], title: 'Tickets', body: 'Set up what people can book, and what it costs.' },
+      { targets: ['event-save'], title: 'Save your event', body: 'Save when you are ready. You can come back and change it.' },
+    ],
+  },
+  {
+    key: 'membership-setup',
+    version: 1,
+    area: 'portal',
+    admin: true,
+    feature: 'membership',
+    autoPaths: ['/membershiptiermanagement'],
+    waitFor: 'tiers-list',
+    steps: [
+      { title: 'Membership fees', body: 'A tier structure sets what members pay to join and renew.' },
+      { targets: ['tiers-new'], title: 'Create a structure', body: 'Start a new one here. You can preview it while you work.' },
+      { targets: ['tiers-list'], title: 'Your structures', body: 'Open, copy and compare the structures you have created.' },
+    ],
+  },
 ];
 
 export const TOUR_STATUSES = ['completed', 'dismissed'];
 
 export const tourByKey = (key) => STANDARD_TOURS.find((tour) => tour.key === key) || null;
 
-/** The tours for one area, cut down to what the plan includes. */
-export function toursFor(area, access, tours = STANDARD_TOURS) {
+/** Whether a tour belongs to the page at this address (ignoring any query). */
+export const tourMatchesPath = (tour, link) => {
+  const path = String(link || '').split(/[?#]/)[0].toLowerCase().replace(/(.)\/$/, '$1');
+  return Boolean(tour.autoPaths?.includes(path));
+};
+
+export const tourForPath = (link) => STANDARD_TOURS.find((tour) => tourMatchesPath(tour, link)) || null;
+
+/** The tours for one area, cut down to what the plan and the person allow. */
+export function toursFor(area, access, tours = STANDARD_TOURS, { admin = true } = {}) {
   return tours
-    .filter((tour) => tour.area === area && (!tour.feature || isOffered(access, tour.feature)))
+    .filter((tour) => tour.area === area && (!tour.feature || isOffered(access, tour.feature)) && (admin || !tour.admin))
     .map((tour) => ({ ...tour, steps: tour.steps.filter((step) => !step.feature || isOffered(access, step.feature)) }))
     .filter((tour) => tour.steps.length > 0);
 }

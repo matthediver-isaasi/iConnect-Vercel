@@ -1259,11 +1259,12 @@ export default function IEditPageManagementPage() {
               variant="outline"
               onClick={() => setShowAiDialog(true)}
               data-testid="button-create-with-ai"
+              data-tour="pages-ai"
             >
               <Sparkles className="w-4 h-4 mr-2" />
               Create with AI
             </Button>
-            <Button onClick={() => setShowCreateDialog(true)} className="bg-blue-600 hover:bg-blue-700" data-testid="button-new-page">
+            <Button onClick={() => setShowCreateDialog(true)} className="bg-blue-600 hover:bg-blue-700" data-testid="button-new-page" data-tour="pages-new">
               <Plus className="w-4 h-4 mr-2" />
               New Page
             </Button>
@@ -1300,6 +1301,7 @@ export default function IEditPageManagementPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10"
               data-testid="input-search-pages"
+              data-tour="pages-search"
             />
           </div>
 
