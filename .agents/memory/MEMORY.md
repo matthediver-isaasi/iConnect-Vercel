@@ -47,7 +47,7 @@
 - [Booking billing country defaults](booking-billing-country-policy.md) — standard and funnel booking drafts default missing countries to UK; saved values and shared blank defaults remain unchanged.
 - [Membership payment topics](membership-payment-topics.md) — payment reconciliation, settlement, card plans, direct debit, arrears, and activation.
 - [Admin membership waivers](admin-membership-waiver-policy.md) — No charge applies only to the purchased period; preserve normal future pricing and explicit historical evidence.
-- [Proposal membership benefits](proposal-membership-entitlement-policy.md) — one exact-schedule period, base fee only; acceptance is eligibility, not payment evidence.
+- [Proposal membership benefits](proposal-membership-entitlement-policy.md) — one exact-schedule period, base fee only; acceptance is eligibility, not payment evidence. [Default VAT](proposal-default-vat-policy.md) applies to new free-text lines; keep saved snapshots.
 - [RBAC map-driven parent resolution](rbac-parent-resolution.md) — parent lookups via map nesting, never dot-prefix; enforcement is a UNION of hardcoded map + role_access_item DB overlay; legacy mapping is generated, never hand-copied.
 - [Auto Archive policy](auto-archive-policy.md) — tenant-configurable lifecycle rules must reuse existing RBAC; permanent deletion remains manual and administrator-approved.
 - [Merge migration boundary](merge-migration-boundary.md) — routine merge setup must not replay historical live migrations; installation and approval remain separate.
@@ -156,7 +156,6 @@
 - [Simple-event total policy](simple-event-total-capacity-policy.md) — mutable historical counters do not establish intended maxima; require explicit confirmation before live conversion.
 - [GFI Heads briefing](gfi-heads-briefing-policy.md) / [count authority](subscriber-count-authority.md) — one-time approved corrections only; counts stay consent-based, not role-based.
 - [Event funnel topics](event-funnel-index.md) — purchase/release policy, staged checkouts, step loading and booking feedback, event_email, event deletion.
-- [Proposal default VAT](proposal-default-vat-policy.md) — sales default also applies to new free-text lines; preserve explicit selections and saved tax snapshots.
 - [PostgreSQL test adapters](postgres-test-adapters.md) — preserve JSON result types and service-role RLS visibility; fixture mismatches can disguise successful writes or existing rows.
 - [Unified identity comparison types](unified-identity-comparison-types.md) — identity keys can be varchar while Sales principals are UUID; match live types in trigger tests.
 - [Slate admin surface](admin-dark-surface.md) — on navy admin pages use `dark admin-dark-surface` card scope so shared light components stay readable.
