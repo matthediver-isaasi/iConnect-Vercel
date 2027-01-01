@@ -86,6 +86,10 @@ const MAX_RESOURCE_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_RESOURCE_PDF_PAGES = 40;
 const MAX_RESOURCE_PDF_PAGE_CHARS = 6000;
 const RESOURCE_PDF_TIMEOUT_MS = 12_000;
+// Retrying cannot fix these, so the resource is indexed without its document.
+const UNREADABLE_PDF_CODES = new Set([
+  'PDF_SIZE_LIMIT', 'PDF_PAGE_LIMIT', 'PDF_PAGE_TEXT_LIMIT', 'PDF_NO_TEXT', 'PDF_INVALID_SIGNATURE',
+]);
 
 function pdfIndexError(code) {
   const error = new Error(`Resource PDF could not be indexed: ${code}`);
@@ -431,6 +435,9 @@ export async function extractResourcePdfChunks(item, supabase) {
   }
 
   ensurePdfJsDomMatrix();
+  // pdf.js loads its worker from a path the server build cannot see. Importing
+  // it here gets it bundled, and pdf.js then runs it in this process.
+  globalThis.pdfjsWorker ||= await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false });
   const destroy = () => { task.destroy().catch(() => {}); };
@@ -641,7 +648,14 @@ export async function reindexMemberContentItem(contentType, item, { supabase, op
       }
       if (!canonical) return { item: null, chunks: [] };
       let chunks = chunkMemberContent(canonical, contentType);
-      if (contentType === 'resource') chunks.push(...await extractResourcePdfChunks(canonical, supabase));
+      if (contentType === 'resource') {
+        try {
+          chunks.push(...await extractResourcePdfChunks(canonical, supabase));
+        } catch (error) {
+          if (!UNREADABLE_PDF_CODES.has(error?.code)) throw error;
+          console.warn(`[memberContentReindex] resource/${sourceId} indexed without its document: ${error.code}`);
+        }
+      }
       chunks = chunks.map((chunk, index) => ({
         ...chunk, chunkIndex: index,
         provenance: {
@@ -658,36 +672,62 @@ export async function reindexMemberContentItem(contentType, item, { supabase, op
   return coverage ? { ...result, coverage } : result;
 }
 
+const DUE_SCAN_PAGE = 100;
+
 /**
- * Drain mutation jobs ahead of the broad reconciliation scan. We intentionally
- * take at most one due source per tenant in a slice so a noisy tenant cannot
- * monopolise embedding capacity; later invocations rotate through the remaining
- * due rows. Failed rows get durable exponential backoff instead of being lost
- * behind a keyset cursor.
+ * Due jobs shared fairly between workspaces: every workspace with work gets a
+ * turn, however large or old another one's backlog is.
+ */
+async function selectDueReindexJobs(supabase, { limit, tenantIds = null }) {
+  const now = new Date().toISOString();
+  const due = (columns) => supabase.from('member_content_reindex_job').select(columns)
+    .lte('available_at', now).order('available_at', { ascending: true });
+  const tenants = [];
+  for (;;) {
+    let query = due('tenant_id').limit(DUE_SCAN_PAGE);
+    if (tenantIds) query = query.in('tenant_id', tenantIds);
+    if (tenants.length) query = query.not('tenant_id', 'in', `(${tenants.join(',')})`);
+    const { data, error } = await query;
+    if (error) throw error;
+    const found = [...new Set((data || []).map((job) => job.tenant_id).filter(Boolean))]
+      .filter((id) => !tenants.includes(id));
+    tenants.push(...found);
+    if (!found.length || data.length < DUE_SCAN_PAGE) break;
+  }
+  if (!tenants.length) return [];
+  // A random start, so no workspace is always last when there are more than fit.
+  const start = Math.floor(Math.random() * tenants.length);
+  const chosen = [...tenants.slice(start), ...tenants.slice(0, start)].slice(0, limit);
+  const perTenant = Math.ceil(limit / chosen.length);
+  const queues = [];
+  for (const tenantId of chosen) {
+    const { data, error } = await due('tenant_id, content_type, source_id, attempts')
+      .eq('tenant_id', tenantId).limit(perTenant);
+    if (error) throw error;
+    queues.push(data || []);
+  }
+  const selected = [];
+  for (let turn = 0; turn < perTenant; turn++) {
+    for (const queue of queues) if (queue[turn]) selected.push(queue[turn]);
+  }
+  return selected.slice(0, limit);
+}
+
+/**
+ * Drain mutation jobs ahead of the broad reconciliation scan, taking turns
+ * between workspaces. Failed rows get durable exponential backoff instead of
+ * being lost behind a keyset cursor.
  */
 export async function processDueMemberContentReindexJobs({
   supabase,
   openai,
   limit = 12,
+  tenantIds = null,
   embeddingBudget = null,
   deadlineMs = null,
 } = {}) {
   if (!supabase || !openai) return { processed: 0, errors: 0 };
-  const { data, error } = await supabase
-    .from('member_content_reindex_job')
-    .select('tenant_id, content_type, source_id, attempts')
-    .lte('available_at', new Date().toISOString())
-    .order('available_at', { ascending: true })
-    .limit(Math.max(limit * 8, 32));
-  if (error) throw error;
-  const selected = [];
-  const tenants = new Set();
-  for (const job of data || []) {
-    if (!job?.tenant_id || !job?.content_type || !job?.source_id || tenants.has(job.tenant_id)) continue;
-    tenants.add(job.tenant_id);
-    selected.push(job);
-    if (selected.length >= limit) break;
-  }
+  const selected = await selectDueReindexJobs(supabase, { limit, tenantIds });
   const result = { processed: 0, errors: 0, deferred: 0, details: [] };
   for (const job of selected) {
     if (deadlineMs != null && Date.now() >= deadlineMs) break;
@@ -729,6 +769,11 @@ export async function processDueMemberContentReindexJobs({
       if (summary?.partial) continue;
       result.processed++;
     } catch (err) {
+      // Out of this run's allowance, not a fault: leave it due for the next run.
+      if (err?.code === 'MEMBER_CONTENT_EMBEDDING_BUDGET') {
+        result.deferred++;
+        continue;
+      }
       const stale = isMemberContentGenerationStale(err);
       if (stale) result.deferred++;
       else result.errors++;
@@ -818,7 +863,7 @@ export async function reindexAllMemberContent({
   // first, retaining a fair tenant spread before the broad keyset scan.
   if (!tenantId && !contentType && !cursor && maxItems > 0) {
     const retries = await processDueMemberContentReindexJobs({
-      supabase, openai, embeddingBudget: budget, limit: Math.min(12, maxItems), deadlineMs,
+      supabase, openai, embeddingBudget: budget, limit: Math.min(40, maxItems), deadlineMs,
     });
     results.items += retries.processed;
     results.items += retries.errors;

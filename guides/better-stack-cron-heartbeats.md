@@ -248,6 +248,7 @@ monitored under the current plan.
 | 20 | `/api/cron/run-scheduled-workflows` | `0 * * * *` | **Covered — scheduled workflows** |
 | 21 | `/api/cron/reindex-member-content` | `0 */6 * * *` | Not individually monitored |
 | 22 | `/api/cron/reindex-help-articles` | `0 3 * * *` | Not individually monitored |
+| — | `/api/cron/index-new-workspaces` | `*/5 * * * *` | Not individually monitored |
 | 23 | `/api/cron/backup-storage-to-r2` | `*/10 2-7 * * *` | **Covered — storage backup** |
 | 24 | `/api/cron/backup-database-to-r2` | `5-59/10 2-7 * * *` | **Covered — database backup** |
 | 25 | `/api/cron/process-voucher-expiries` | `30 1 * * *` | Not individually monitored |

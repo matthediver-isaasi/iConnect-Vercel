@@ -9,6 +9,7 @@
     },
     "api/cron/event-announcements.js": { "maxDuration": 60 },
     "api/cron/provision-sample-content.js": { "maxDuration": 60 },
+    "api/cron/index-new-workspaces.js": { "maxDuration": 60 },
     "api/cron/mobile-push-notifications.js": { "maxDuration": 60 },
     "api/email-campaigns/process-scheduled.js": { "maxDuration": 300 },
     "api/event-emails/[eventId]/resend.js": { "maxDuration": 300 },
@@ -239,6 +240,10 @@
     {
       "path": "/api/cron/reindex-member-content",
       "schedule": "0 */6 * * *"
+    },
+    {
+      "path": "/api/cron/index-new-workspaces",
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/reindex-help-articles",

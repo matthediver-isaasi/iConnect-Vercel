@@ -495,7 +495,7 @@ export const EXCLUDED_SCREENS = {
 export const JOBS = {
   foundation: words(`
     backup-database-to-r2 backup-storage-to-r2 recompute-tenant-storage refresh-dashboard-widgets
-    run-import-jobs support-auto-close mobile-push-notifications reindex-member-content billing-trials
+    run-import-jobs support-auto-close mobile-push-notifications reindex-member-content index-new-workspaces billing-trials
     reindex-help-articles sync-outlook-emails sync-mailgun-campaign-events close-voucher-month
     process-voucher-expiries reconcile-training-fund-purchases reconcile-booking-credits
     recover-booking-credit-invoices reconcile-accounting-requests send-po-reminders

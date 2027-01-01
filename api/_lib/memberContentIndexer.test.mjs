@@ -193,3 +193,36 @@ test('ensurePdfJsDomMatrix polyfills 2D DOMMatrix operations needed by pdfjs-dis
   assert.equal(ensurePdfJsDomMatrix(withExisting), existing);
   assert.equal(withExisting.DOMMatrix, existing);
 });
+test('due jobs are shared between workspaces, whatever one of them has queued', async () => {
+  const rows = [
+    ...Array.from({ length: 150 }, (_, i) => ({ tenant_id: 'old', source_id: `o${i}`, content_type: 'blog_post', attempts: 0 })),
+    { tenant_id: 'new', source_id: 'n0', content_type: 'blog_post', attempts: 0 },
+  ];
+  const served = [];
+  const supabase = {
+    from(table) {
+      const filters = {};
+      let excluded = [];
+      let max = 1000;
+      const q = {
+        select() { return q; }, order() { return q; }, lte() { return q; }, maybeSingle() { return q; },
+        upsert() { return q; },
+        limit(n) { max = n; return q; },
+        eq(key, value) { filters[key] = value; return q; },
+        not(_key, _op, value) { excluded = value.slice(1, -1).split(','); return q; },
+        then(resolve) {
+          if (table !== 'member_content_reindex_job') {
+            if (filters.tenant_id) served.push(filters.tenant_id);
+            return resolve({ data: { id: filters.id, tenant_id: filters.tenant_id }, error: null });
+          }
+          return resolve({ data: rows.filter((row) => !excluded.includes(row.tenant_id)
+            && (!filters.tenant_id || row.tenant_id === filters.tenant_id)).slice(0, max), error: null });
+        },
+      };
+      return q;
+    },
+    async rpc() { return { data: null, error: { message: 'not needed here' } }; },
+  };
+  await processDueMemberContentReindexJobs({ supabase, openai: {}, limit: 4 });
+  assert.deepEqual([...new Set(served)].sort(), ['new', 'old']);
+});
