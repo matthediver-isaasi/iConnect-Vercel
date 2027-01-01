@@ -44,6 +44,7 @@ import { isEventFamilyEntity, authorizeGroupAdminEventWrite } from '../../_lib/g
 import { guardGenericSessionCategories, validateSessionCategoryIds, sessionCategoryViewer } from '../../_lib/sessionCategories.js';
 import { validateSessionCategoryIds as validateSessionSubcategoryKeys } from '../../_lib/sessionSubcategories.js';
 import { checkBadgeWriteAccess } from '../../_lib/badgeAccess.js';
+import { TOUR_ENTITIES, checkTourWriteAccess } from '../../_lib/tourAccess.js';
 import { isResourceEntity, applyGroupResourceSubcategoryDefaults } from '../../_lib/groupAdminResourceWrite.js';
 import { normalizeTenantFormResourceTarget } from '../../_lib/resourceFormTarget.js';
 import { resolveSubmitControl } from '../../_lib/formSubmitControl.js';
@@ -734,6 +735,13 @@ async function handler(req, res) {
     const isAdmin = await hasAdminAccess(tenantCtx);
     if (!isAdmin) {
       return res.status(403).json({ error: 'Admin access required' });
+    }
+  }
+
+  if (TOUR_ENTITIES.includes(entityNorm) && req.method !== 'GET') {
+    const access = await checkTourWriteAccess(tenantCtx);
+    if (!access.ok) {
+      return res.status(access.status).json({ error: access.error });
     }
   }
 

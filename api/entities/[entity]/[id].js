@@ -52,6 +52,7 @@ import { isEventFamilyEntity, authorizeGroupAdminEventWrite, authorizeGroupAdmin
 import { guardGenericSessionCategories, validateSessionCategoryIds, sessionCategoryViewer } from '../../_lib/sessionCategories.js';
 import { validateSessionCategoryIds as validateSessionSubcategoryKeys } from '../../_lib/sessionSubcategories.js';
 import { checkBadgeWriteAccess } from '../../_lib/badgeAccess.js';
+import { TOUR_ENTITIES, checkTourWriteAccess } from '../../_lib/tourAccess.js';
 import { deleteOrDeactivateBadge } from '../../_lib/badgeDelete.js';
 import { isResourceEntity, authorizeGroupAdminResourceWrite } from '../../_lib/groupAdminResourceWrite.js';
 import { normalizeTenantFormResourceTarget } from '../../_lib/resourceFormTarget.js';
@@ -785,6 +786,13 @@ async function handler(req, res, dependencies = {}) {
       return res.status(403).json({
         error: 'Custom Object fields must be managed through the Custom Object service',
       });
+    }
+  }
+
+  if (TOUR_ENTITIES.includes(entityNorm) && req.method !== 'GET') {
+    const access = await checkTourWriteAccess(tenantCtx);
+    if (!access.ok) {
+      return res.status(access.status).json({ error: access.error });
     }
   }
 
