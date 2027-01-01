@@ -19,7 +19,7 @@ function resolveSource(base) {
 }
 
 const stubs = {
-  "@/api/base44Client": `export const base44 = window.__task4575Editor.base44;`,
+  "@/api/base44Client": `export const base44 = window.__task4575Editor.base44; export const getActiveTenantId = () => "tenant"; export const subscribeToActiveTenantId = () => () => {};`,
   "@/hooks/useEventTypes": `export const useEventTypes = () => ({ eventTypes: [] });`,
   "@/hooks/useInternalEventTypes": `export const useInternalEventTypes = () => ({ internalEventTypes: [] });`,
   "@/hooks/useAgendaItemTypes": `
@@ -154,7 +154,7 @@ async function mountEditor(page, mode) {
           update: async (_id, body) => ({ id: "complex-ticket-task4575", ...body }),
           delete: async () => ({}),
         };
-        return { list: empty, filter: empty, get: async () => null, create: async body => body, update: async (_id, body) => body, delete: async () => ({}) };
+        return { list: empty, listAll: empty, filter: empty, get: async () => null, create: async body => body, update: async (_id, body) => body, delete: async () => ({}) };
       },
     });
     state.base44 = { entities, functions: { invoke: async () => ({ data: { success: true } }) } };
@@ -162,7 +162,9 @@ async function mountEditor(page, mode) {
     window.fetch = async (url, options = {}) => {
       const method = options.method || "GET";
       if (method !== "GET") state.writes.push({ kind: "fetch", url: String(url), body: options.body ? JSON.parse(options.body) : null });
-      return new Response(JSON.stringify(String(url).includes("clash") ? { clashes: [] } : []), {
+      const responseBody = String(url).includes("clash") ? { clashes: [] }
+        : String(url).includes("event-registration-communication") ? { categories: [], category_ids: [] } : [];
+      return new Response(JSON.stringify(responseBody), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     };

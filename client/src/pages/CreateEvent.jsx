@@ -35,8 +35,6 @@ import {
   Video, 
   Building, 
   Tag,
-  ArrowLeft,
-  Save,
   Loader2,
   Globe,
   Link as LinkIcon,
@@ -55,7 +53,8 @@ import {
   Eye,
   AlertCircle,
   QrCode,
-  Receipt
+  Receipt,
+  Bird
 } from "lucide-react";
 import { duplicateTicketClass, insertDuplicateTicket } from "@/lib/duplicateTicketClass";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -63,7 +62,28 @@ import { createFilterTagKey, parseFilterTagKey, parseEventTypes, serializeEventT
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import {
+  AvailableAfterSaving,
+  EventEditorActionBar,
+  EventEditorFrame,
+  EventEditorHeader,
+  EventEditorTabList,
+  SavedEventTabPlaceholder,
+  TAB_PANEL_CLASS,
+  resolveEventEditorTab,
+  useEventEditorTenant,
+  visibleEventEditorTabs,
+} from "@/components/events/EventEditorFrame";
+import EventDonationSettings, { defaultDonationConfig } from "@/components/events/EventDonationSettings";
+import EventSponsorsSection from "@/components/events/EventSponsorsSection";
+import XeroAccountCodeField from "@/components/events/XeroAccountCodeField";
+import TicketEarlyBirdFields from "@/components/events/TicketEarlyBirdFields";
+import { validateTicketEarlyBird } from "@/lib/ticketEarlyBird";
+import BadgePrintingSettings from "@/components/print-stations/BadgePrintingSettings";
+import { FocalPointPicker } from "@/components/FocalPointPicker";
+import SEOSettings from "@/components/blog/SEOSettings";
+import UnfurlPreview from "@/components/UnfurlPreview";
 import { base44 } from "@/api/base44Client";
 import { preserveTicketVatMetadata } from "@/lib/ticketVatMetadata.mjs";
 import { format } from "date-fns";
@@ -172,7 +192,10 @@ const createEmptyTicketClass = (isDefault = false, defaultVatRate = null) => ({
   vat_rate_percentage: defaultVatRate?.effectiveRate ?? null, // Percentage value (e.g., 20)
   is_group_ticket: false,
   group_size: "",
-  group_cutoff_date: ""
+  group_cutoff_date: "",
+  early_bird_enabled: false,
+  early_bird_price: "",
+  early_bird_deadline: ""
 });
 
 export default function CreateEvent() {
@@ -194,9 +217,12 @@ export default function CreateEvent() {
   const groupId = groupSearchParams.get('group_id') || null;
   const isGroupLimited = groupSearchParams.get('group_event') === '1' && !!groupId;
   const saveAndCloseRef = useRef(false);
-  const savedEventEditorUrl = (id) => {
+  const savedEventEditorUrl = (id, tab) => {
     const params = new URLSearchParams(window.location.search);
     params.set('id', id);
+    // Reopen the editor on the tab the user saved from.
+    if (tab && tab !== 'details') params.set('tab', tab);
+    else params.delete('tab');
     return `${createPageUrl('EditEvent')}?${params}`;
   };
   // Back-arrow target: in group-event mode, return to whichever context launched
@@ -210,6 +236,9 @@ export default function CreateEvent() {
     return `${createPageUrl('MemberGroupDetail')}?id=${groupId}`;
   }, [isGroupLimited, groupSearchParams, groupId]);
   const [groupEventPublic, setGroupEventPublic] = useState(false);
+  // Active editor tab (layout only — saving always persists the whole event).
+  const [activeTab, setActiveTab] = useState('details');
+  const { data: currentTenant } = useEventEditorTenant();
   // Training event (Task #3419): simple event + multi-day agenda lines.
   // Declare this before deriving Immediate eligibility to avoid a TDZ render error.
   // ?training=1 preselects the toggle (Multi-Day Event card in Create New Event modal)
@@ -317,6 +346,7 @@ export default function CreateEvent() {
     description: "",
     internal_reference: "",
     internal_event_type: "",
+    xero_account_code: "",
     program_tag: "",
     event_type: [],
     start_date: "",
@@ -324,6 +354,7 @@ export default function CreateEvent() {
     registration_closes_at: "",
     location: "",
     image_url: "",
+    image_focal_point: null,
     available_seats: "",
     delivery_mode: "offline",
     zoom_webinar_id: null,
@@ -337,6 +368,15 @@ export default function CreateEvent() {
     speaker_display_mode: "expanded",
     sponsor_display_mode: "expanded"
   });
+
+  // Settings shared with Edit Event that are saved with the new event.
+  const [donationConfig, setDonationConfig] = useState(defaultDonationConfig);
+  const [seoTitle, setSeoTitle] = useState("");
+  const [seoDescription, setSeoDescription] = useState("");
+  const [ogImageUrl, setOgImageUrl] = useState("");
+  const [selectedSponsors, setSelectedSponsors] = useState([]);
+  const [sponsorDetails, setSponsorDetails] = useState({});
+  const [sponsorCategories, setSponsorCategories] = useState({});
 
   // Common timezones for the selector
   const timezoneOptions = [
@@ -358,13 +398,16 @@ export default function CreateEvent() {
     { value: "America/Los_Angeles", label: "Los Angeles (PST/PDT)" },
     { value: "America/Toronto", label: "Toronto (EST/EDT)" },
     { value: "America/Vancouver", label: "Vancouver (PST/PDT)" },
+    { value: "Africa/Johannesburg", label: "Johannesburg (SAST)" },
     { value: "Asia/Dubai", label: "Dubai (GST)" },
+    { value: "Asia/Kolkata", label: "Kolkata (IST)" },
     { value: "Asia/Singapore", label: "Singapore (SGT)" },
     { value: "Asia/Hong_Kong", label: "Hong Kong (HKT)" },
     { value: "Asia/Tokyo", label: "Tokyo (JST)" },
     { value: "Asia/Shanghai", label: "Shanghai (CST)" },
     { value: "Australia/Sydney", label: "Sydney (AEST/AEDT)" },
     { value: "Australia/Melbourne", label: "Melbourne (AEST/AEDT)" },
+    { value: "Australia/Perth", label: "Perth (AWST)" },
     { value: "Pacific/Auckland", label: "Auckland (NZST/NZDT)" },
     { value: "UTC", label: "UTC" }
   ];
@@ -483,6 +526,11 @@ export default function CreateEvent() {
     const setting = systemSettings.find(s => s.setting_key === 'show_event_seats');
     return !setting || setting.setting_value !== 'false';
   }, [systemSettings]);
+
+  const isDonationGloballyEnabled = useMemo(
+    () => systemSettings.find(s => s.setting_key === 'event_donation_enabled')?.setting_value === 'true',
+    [systemSettings]
+  );
 
   // Get default VAT rate from settings
   const defaultVatRate = useMemo(() => {
@@ -912,20 +960,39 @@ export default function CreateEvent() {
         }
       }
 
-      return { createdEvent, emailError, cpdError, schedulingWarning };
+      // Sponsor assignments need the event ID. Like emails, a failure is
+      // reported and never loses the created event.
+      let sponsorError = null;
+      try {
+        for (const sponsorId of selectedSponsors) {
+          await base44.entities.EventSponsorAssignment.create({
+            event_id: createdEvent.id,
+            event_type: 'simple',
+            sponsor_id: sponsorId,
+            category_id: sponsorCategories[sponsorId] || null,
+            sponsorship_detail: (sponsorDetails[sponsorId] || '').trim() || null
+          });
+        }
+      } catch (err) {
+        console.error('Failed to save sponsor assignments after creation:', err);
+        sponsorError = err.message || 'Unknown error';
+      }
+
+      return { createdEvent, emailError, cpdError, sponsorError, schedulingWarning };
     },
-    onSuccess: ({ createdEvent, emailError, cpdError, schedulingWarning }) => {
+    onSuccess: ({ createdEvent, emailError, cpdError, sponsorError, schedulingWarning }) => {
       queryClient.invalidateQueries({ queryKey: ['events'] });
-      if (emailError || cpdError) {
+      if (emailError || cpdError || sponsorError) {
         const failures = [
           emailError && `email settings could not be saved: ${emailError}`,
           cpdError && `CPD configuration could not be saved: ${cpdError}`,
+          sponsorError && `sponsor assignments could not be saved: ${sponsorError}`,
         ].filter(Boolean).join("; ");
         toast.error(
           `Event created, but ${failures}. Opening the event so you can fix it.`,
           { duration: 10000 }
         );
-        window.location.href = savedEventEditorUrl(createdEvent.id);
+        window.location.href = savedEventEditorUrl(createdEvent.id, activeTab);
         return;
       }
       if (schedulingWarning) {
@@ -934,7 +1001,7 @@ export default function CreateEvent() {
       toast.success('Event created successfully');
       // Move directly into edit mode before another submission can create
       // a second event; preserve the selected action and group context.
-      window.location.href = saveAndCloseRef.current ? backUrl : savedEventEditorUrl(createdEvent.id);
+      window.location.href = saveAndCloseRef.current ? backUrl : savedEventEditorUrl(createdEvent.id, activeTab);
     },
     onError: (error) => {
       console.error('Create event error:', error, {
@@ -975,22 +1042,27 @@ export default function CreateEvent() {
 
     // Collect all validation errors
     const errors = [];
-    errors.push(...validateRegistrationAssociationConfig(formData.registration_association_config, roles));
-    errors.push(...validateTicketReleases(isProgramEvent ? [] : ticketClasses));
-    errors.push(...validateTicketConfirmations(isProgramEvent ? [] : ticketClasses));
-    errors.push(...validateTicketMemberPolicies(isProgramEvent || isGroupLimited ? [] : ticketClasses, roles));
-    errors.push(...validateEventCpdPointsConfig(cpdPointsConfig, isProgramEvent ? [] : ticketClasses));
-    errors.push(...validateEventCpdCertificateConfig(cpdCertificateConfig, isProgramEvent ? [] : ticketClasses));
+    let errorTab = null;
+    const addErrors = (tab, ...messages) => {
+      if (messages.length && !errorTab) errorTab = tab;
+      errors.push(...messages);
+    };
+    addErrors('details', ...validateRegistrationAssociationConfig(formData.registration_association_config, roles));
+    addErrors('tickets', ...validateTicketReleases(isProgramEvent ? [] : ticketClasses));
+    addErrors('tickets', ...validateTicketConfirmations(isProgramEvent ? [] : ticketClasses));
+    addErrors('tickets', ...validateTicketMemberPolicies(isProgramEvent || isGroupLimited ? [] : ticketClasses, roles));
+    addErrors('cpd', ...validateEventCpdPointsConfig(cpdPointsConfig, isProgramEvent ? [] : ticketClasses));
+    addErrors('cpd', ...validateEventCpdCertificateConfig(cpdCertificateConfig, isProgramEvent ? [] : ticketClasses));
     
     // Basic field validation
     if (!formData.title) {
-      errors.push('Please enter an event title');
+      addErrors('details', 'Please enter an event title');
     }
     
     // Internal reference required when the tenant setting is enabled
     // (skipped in group-limited mode — the field is hidden there)
     if (requireInternalReference && !isGroupLimited && !formData.internal_reference?.trim()) {
-      errors.push('Please enter an internal reference');
+      addErrors('details', 'Please enter an internal reference');
     }
 
     // Emails configured during creation are saved right after the event is
@@ -999,26 +1071,26 @@ export default function CreateEvent() {
       const invalidCc = findInvalidCcAddresses(eventEmails);
       for (const email of eventEmails) {
         const error = eventEmailAudienceError(email.ticket_audience, ticketClasses);
-        if (error) errors.push(`Email ticket audience: ${error}`);
+        if (error) addErrors('emails', `Email ticket audience: ${error}`);
       }
       if (invalidCc.length > 0) {
-        errors.push(`Invalid CC email address in email settings: ${invalidCc.join(', ')}`);
+        addErrors('emails', `Invalid CC email address in email settings: ${invalidCc.join(', ')}`);
       }
     }
     
     // Summary length validation
     if (formData.summary && formData.summary.length > summaryMaxLength) {
-      errors.push(`Summary exceeds the maximum length of ${summaryMaxLength} characters`);
+      addErrors('details', `Summary exceeds the maximum length of ${summaryMaxLength} characters`);
     }
     
     if (isProgramEvent && !formData.program_tag) {
-      errors.push('Please select a program for this event');
+      addErrors('details', 'Please select a program for this event');
     }
     
     // Only require start_date for non-TBC, non-immediate events. Training events derive their
     // start/end dates from the agenda lines instead (Task #3419).
     if (eventTiming !== 'tbc' && !isImmediate && !formData.start_date && !isTraining) {
-      errors.push('Please set a start date and time');
+      addErrors('details', 'Please set a start date and time');
     }
 
     // Training events: validate the agenda lines (at least one line, dates,
@@ -1026,19 +1098,19 @@ export default function CreateEvent() {
     // Non-training events may have an optional agenda (Task #3512) — validate
     // only when lines were added.
     if (isTraining || agendaLines.length > 0) {
-      errors.push(...validateAgendaLines(agendaLines, agendaItemTypes, attendancePolicy, isTraining));
+      addErrors('details', ...validateAgendaLines(agendaLines, agendaItemTypes, attendancePolicy, isTraining));
     }
-    if (isTraining && eventTiming !== 'tbc') errors.push(...(trainingDerivedDates?.errors || []));
+    if (isTraining && eventTiming !== 'tbc') addErrors('details', ...(trainingDerivedDates?.errors || []));
 
     if (isTraining) {
       const zoomLine = agendaLines.find((line) => line.zoom_meeting_id || line.zoom_webinar_id);
-      errors.push(...validateAttendancePolicy(attendancePolicy, {
+      addErrors('details', ...validateAttendancePolicy(attendancePolicy, {
         isOnline: Boolean(zoomLine),
         zoomMeetingId: zoomLine?.zoom_meeting_id,
         zoomWebinarId: zoomLine?.zoom_webinar_id,
       }, 'Default agenda attendance tracking'));
     } else {
-      errors.push(...validateAttendancePolicy(attendancePolicy, {
+      addErrors('location', ...validateAttendancePolicy(attendancePolicy, {
         isOnline,
         zoomMeetingId: selectedMeetingId,
         zoomWebinarId: selectedWebinarId,
@@ -1052,8 +1124,11 @@ export default function CreateEvent() {
     // Group-limited online events use a manual meeting link instead of Zoom.
     // Immediate events never require Zoom (no schedule).
     if (isGroupLimited) {
+      if (isOnline && formData.online_meeting_url?.trim() && !/^https?:\/\/\S+$/i.test(formData.online_meeting_url.trim())) {
+        addErrors('location', 'Please enter a valid meeting link (e.g. https://meet.example.com/your-meeting)');
+      }
       if (isOnline && !formData.online_meeting_url?.trim()) {
-        errors.push('Please enter a meeting link for this online event');
+        addErrors('location', 'Please enter a meeting link for this online event');
       }
     } else if (!isImmediate) {
       // Only require Zoom webinar/meeting for non-TBC, non-immediate online events.
@@ -1063,21 +1138,21 @@ export default function CreateEvent() {
           ? Boolean(teamsMeeting.teams_online_meeting_id)
           : ((zoomType === 'webinar' && selectedWebinarId) || (zoomType === 'meeting' && selectedMeetingId));
         if (!hasProviderSelection) {
-          errors.push(onlineProvider === 'teams'
+          addErrors('location', onlineProvider === 'teams'
             ? 'Please create or link a Microsoft Teams meeting for online events'
             : `Please select a Zoom ${zoomType} for online events`);
         }
       }
 
       if (eventTiming !== 'tbc' && isOnline && !isTraining && loadingJoinLinkSettings) {
-        errors.push('Please wait for settings to finish loading');
+        addErrors('location', 'Please wait for settings to finish loading');
       }
     }
 
     // Validation for one-off event ticket classes
     if (!isProgramEvent) {
       if (ticketClasses.length === 0) {
-        errors.push('Please add at least one ticket class');
+        addErrors('tickets', 'Please add at least one ticket class');
       } else {
         for (let i = 0; i < ticketClasses.length; i++) {
           const ticket = ticketClasses[i];
@@ -1085,18 +1160,18 @@ export default function CreateEvent() {
 
           // Name is required
           if (!ticket.name || ticket.name.trim() === "") {
-            errors.push(`Please enter a name for ${ticketLabel}`);
+            addErrors('tickets', `Please enter a name for ${ticketLabel}`);
           }
 
           // Price validation: either is_free must be true, or price must be > 0
           // (skipped in group-limited mode — tickets are forced free on save)
           if (!isGroupLimited && !ticket.is_free) {
             if (ticket.price === "" || ticket.price === null || ticket.price === undefined) {
-              errors.push(`Ticket "${ticket.name || ticketLabel}": Enter a price or toggle "Free Ticket" on`);
+              addErrors('tickets', `Ticket "${ticket.name || ticketLabel}": Enter a price or toggle "Free Ticket" on`);
             } else {
               const price = parseFloat(ticket.price);
               if (isNaN(price) || price <= 0) {
-                errors.push(`Ticket "${ticket.name}": Price must be greater than zero, or mark as free`);
+                addErrors('tickets', `Ticket "${ticket.name}": Price must be greater than zero, or mark as free`);
               }
             }
           }
@@ -1104,12 +1179,12 @@ export default function CreateEvent() {
           // Validate BOGO offer
           if (ticket.offer_type === "bogo") {
             if (!ticket.bogo_buy_quantity || !ticket.bogo_get_free_quantity) {
-              errors.push(`Ticket "${ticket.name}": Please enter BOGO quantities`);
+              addErrors('tickets', `Ticket "${ticket.name}": Please enter BOGO quantities`);
             } else {
               const buyQty = parseInt(ticket.bogo_buy_quantity);
               const freeQty = parseInt(ticket.bogo_get_free_quantity);
               if (isNaN(buyQty) || buyQty < 1 || isNaN(freeQty) || freeQty < 1) {
-                errors.push(`Ticket "${ticket.name}": BOGO quantities must be positive numbers`);
+                addErrors('tickets', `Ticket "${ticket.name}": BOGO quantities must be positive numbers`);
               }
             }
           }
@@ -1117,23 +1192,26 @@ export default function CreateEvent() {
           // Validate bulk discount offer
           if (ticket.offer_type === "bulk_discount") {
             if (!ticket.bulk_discount_threshold || !ticket.bulk_discount_percentage) {
-              errors.push(`Ticket "${ticket.name}": Please enter bulk discount settings`);
+              addErrors('tickets', `Ticket "${ticket.name}": Please enter bulk discount settings`);
             } else {
               const threshold = parseInt(ticket.bulk_discount_threshold);
               const percentage = parseFloat(ticket.bulk_discount_percentage);
               if (isNaN(threshold) || threshold < 2) {
-                errors.push(`Ticket "${ticket.name}": Bulk threshold must be at least 2`);
+                addErrors('tickets', `Ticket "${ticket.name}": Bulk threshold must be at least 2`);
               }
               if (isNaN(percentage) || percentage < 0 || percentage > 100) {
-                errors.push(`Ticket "${ticket.name}": Discount percentage must be between 0 and 100`);
+                addErrors('tickets', `Ticket "${ticket.name}": Discount percentage must be between 0 and 100`);
               }
             }
           }
 
+          const earlyBirdError = !isGroupLimited && !ticket.is_free && validateTicketEarlyBird(ticket);
+          if (earlyBirdError) addErrors('tickets', earlyBirdError);
+
           if (ticket.is_group_ticket) {
             const groupSize = parseInt(ticket.group_size);
             if (!ticket.group_size || isNaN(groupSize) || groupSize < 2) {
-              errors.push(`Ticket "${ticket.name}": Group size must be at least 2`);
+              addErrors('tickets', `Ticket "${ticket.name}": Group size must be at least 2`);
             }
           }
         }
@@ -1144,7 +1222,7 @@ export default function CreateEvent() {
     if (!unlimitedSeats) {
       const seats = Number(formData.available_seats);
       if (formData.available_seats === '' || !Number.isSafeInteger(seats) || seats < 0) {
-        errors.push('Please enter a valid number of seats (or enable "Unlimited")');
+        addErrors('location', 'Please enter a valid number of seats (or enable "Unlimited")');
       }
     }
 
@@ -1152,18 +1230,20 @@ export default function CreateEvent() {
     const registrationEnd = isTraining ? trainingDerivedDates?.end : formData.end_date;
     if (formData.registration_closes_at && registrationEnd) {
       if (new Date(formData.registration_closes_at) > new Date(registrationEnd)) {
-        errors.push('Registration close date cannot be after the event end date');
+        addErrors('details', 'Registration close date cannot be after the event end date');
       }
     }
     
     // If there are validation errors, show the dialog
     if (errors.length > 0) {
+      setActiveTab(errorTab);
       setValidationErrors(errors);
       setShowValidationDialog(true);
       return;
     }
 
     if (slugError || checkingSlug) {
+      setActiveTab('details');
       setValidationErrors([slugError || 'Please wait while the URL slug is being verified']);
       setShowValidationDialog(true);
       return;
@@ -1201,6 +1281,7 @@ export default function CreateEvent() {
       description: formData.description || null,
       internal_reference: formData.internal_reference || null,
       ...internalEventTypePayload(formData.internal_event_type, { isGroupLimited }),
+      xero_account_code: isGroupLimited ? null : (formData.xero_account_code || null),
       event_type: serializeEventTypes(formData.event_type),
       // Visibility is determined by program_tag: empty = one-off event, non-empty = program event
       program_tag: isProgramEvent ? formData.program_tag : "",
@@ -1211,6 +1292,11 @@ export default function CreateEvent() {
       timezone: isImmediateSave ? null : (isTraining ? effectiveTimezone : (formData.timezone || null)),
       location: locationValue,
       image_url: formData.image_url || null,
+      image_focal_point: formData.image_focal_point || null,
+      donation_config: isDonationGloballyEnabled ? donationConfig : undefined,
+      seo_title: seoTitle || null,
+      seo_description: seoDescription || null,
+      og_image_url: ogImageUrl || null,
       capacity_mode: 'total',
       total_capacity: unlimitedSeats ? null : Number(formData.available_seats),
       available_seats: null,
@@ -1298,7 +1384,10 @@ export default function CreateEvent() {
           ...preserveTicketVatMetadata(ticket, true),
           is_group_ticket: isGroupLimited ? false : (ticket.is_group_ticket || false),
           group_size: !isGroupLimited && ticket.is_group_ticket && ticket.group_size ? parseInt(ticket.group_size) : null,
-          group_cutoff_date: !isGroupLimited && ticket.is_group_ticket && ticket.group_cutoff_date ? ticket.group_cutoff_date : null
+          group_cutoff_date: !isGroupLimited && ticket.is_group_ticket && ticket.group_cutoff_date ? ticket.group_cutoff_date : null,
+          early_bird_enabled: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled === true,
+          early_bird_price: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_price ? parseFloat(ticket.early_bird_price) : null,
+          early_bird_deadline: !isGroupLimited && !ticket.is_free && ticket.early_bird_enabled && ticket.early_bird_deadline ? ticket.early_bird_deadline : null
         };
 
         if (!isGroupLimited && ticket.offer_type === "bogo") {
@@ -1395,79 +1484,63 @@ export default function CreateEvent() {
     return formatEventDateTime(date, systemSettings, webinar.timezone);
   };
 
+  const tabs = visibleEventEditorTabs({
+    isOneOffEvent: !isProgramEvent,
+    donationsEnabled: isDonationGloballyEnabled,
+    isGroupLimited,
+    hasFunnels: !lacks('event-funnels'),
+    hasTenantSlug: Boolean(currentTenant?.slug),
+  });
+  const effectiveTab = resolveEventEditorTab(tabs, activeTab);
+
   return (
     <div className="min-h-screen p-4 md:p-8">
-      <div className="max-w-3xl mx-auto">
-        <div className="flex items-center gap-4 mb-6">
-          <Button 
-            variant="ghost" 
-            size="icon"
-            onClick={() => window.location.href = backUrl}
-            data-testid="button-back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Create Event</h1>
-            <p className="text-slate-600">Set up a new event for your members</p>
-          </div>
-        </div>
+      <EventEditorFrame>
+        <EventEditorHeader
+          eyebrow="Create Event"
+          title={formData.title}
+          isOnline={isOnline}
+          onBack={() => window.location.href = backUrl}
+        >
+          <p className="w-full text-xs text-slate-500 sm:w-auto sm:max-w-[14rem]">Announcements and duplication are available after saving.</p>
+        </EventEditorHeader>
 
+        {/* noValidate: inactive tab panels are hidden, so handleSubmit does the
+            validation and switches to the tab with the problem. */}
         <form onSubmit={handleSubmit} noValidate>
-          <Tabs defaultValue="details">
-            <TabsList className="mb-6">
-              <TabsTrigger value="details" data-testid="button-tab-details">Details</TabsTrigger>
-              <TabsTrigger value="cpd" data-testid="button-tab-cpd">CPD</TabsTrigger>
-            </TabsList>
-            <TabsContent value="details" forceMount className="data-[state=inactive]:hidden">
-          {/* Group Event banner + audience choice (group-limited mode only) */}
-          {isGroupLimited && (
-            <Card className="border-slate-200 shadow-sm mb-6">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Users className="h-5 w-5 text-blue-600" />
-                  Group Event
-                </CardTitle>
-                <CardDescription>This event belongs to your group</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-sm text-blue-900" data-testid="text-group-locked">
-                    This event is for <span className="font-semibold">{groupName || 'your group'}</span>.
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-base font-medium">Who can see this event?</Label>
-                  <div className="flex gap-2 flex-wrap">
-                    <Button
-                      type="button"
-                      variant={!groupEventPublic ? 'default' : 'outline'}
-                      onClick={() => setGroupEventPublic(false)}
-                      data-testid="button-audience-group"
-                    >
-                      <Users className="h-4 w-4 mr-2" />
-                      Group members only
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={groupEventPublic ? 'default' : 'outline'}
-                      onClick={() => setGroupEventPublic(true)}
-                      data-testid="button-audience-public"
-                    >
-                      <Globe className="h-4 w-4 mr-2" />
-                      Public
-                    </Button>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    {groupEventPublic
-                      ? 'Anyone can view and register for this event.'
-                      : 'Only members of your group can view and register for this event.'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          {/* All tab panels stay mounted so state survives tab switches and
+              saving persists changes made across every tab. */}
+          <Tabs value={effectiveTab} onValueChange={setActiveTab}>
+            <EventEditorTabList tabs={tabs} />
 
+          <TabsContent value="cpd" forceMount className={TAB_PANEL_CLASS}>
+              <div className="space-y-6">
+                <EventCpdBadgesSection
+                  eventType="simple"
+                  tickets={isProgramEvent ? [] : ticketClasses}
+                  value={cpdBadgeConfig}
+                  onChange={setCpdBadgeConfig}
+                />
+                <EventCpdPointsSection
+                  eventType="simple"
+                  tickets={isProgramEvent ? [] : ticketClasses}
+                  value={cpdPointsConfig}
+                  onChange={setCpdPointsConfig}
+                />
+                <EventCpdCertificatesSection
+                  canManageEmailTemplates={!!memberInfo && isAccessReady && !isFeatureExcluded('page_EmailTemplateManagement')}
+                  eventType="simple"
+                  tickets={isProgramEvent ? [] : ticketClasses}
+                  eventDates={isTraining && trainingDerivedDates
+                    ? { ...formData, start_date: trainingDerivedDates.start, end_date: trainingDerivedDates.end }
+                    : formData}
+                  value={cpdCertificateConfig}
+                  onChange={setCpdCertificateConfig}
+                />
+              </div>
+          </TabsContent>
+
+          <TabsContent value="details" forceMount className={TAB_PANEL_CLASS}>
           {/* Event Status Selector */}
           <Card data-tour="event-status" className="border-slate-200 shadow-sm mb-6">
             <CardHeader className="pb-4">
@@ -1491,6 +1564,9 @@ export default function CreateEvent() {
                 />
               </div>
               )}
+
+              {!isGroupLimited && <PrivateEventToggle checked={isPrivate} onCheckedChange={setIsPrivate} />}
+              {!isGroupLimited && <MembersRegisterOthersToggle checked={membersCanRegisterOthers} onCheckedChange={setMembersCanRegisterOthers} />}
 
               {/* Event Timing - affects date requirements */}
               {isGroupLimited && <div>
@@ -1635,229 +1711,53 @@ export default function CreateEvent() {
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200 shadow-sm mb-6">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Tag className="h-5 w-5 text-blue-600" />
-                Event Type
-              </CardTitle>
-              <CardDescription>Choose whether this is an online or in-person event</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <DeliveryModeCardSelector
-                label="Event Type"
-                isOnline={isOnline}
-                onChange={handleDeliveryModeChange}
-                inPersonDescription="Event will be held at a physical location"
-                onlineDescription={isGroupLimited ? "Event will be hosted via your own meeting link" : "Event will be hosted via Zoom"}
-                testIdPrefix="event-type"
-              />
-
-              {!isOnline && !isGroupLimited && (
-                <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <QrCode className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <p className="font-medium text-slate-900">Entrance QR code</p>
-                      <p className="text-sm text-slate-600">
-                        Attach a check-in QR code to booking confirmation emails
-                      </p>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={qrOnConfirmation}
-                    onCheckedChange={setQrOnConfirmation}
-                    data-testid="switch-qr-on-confirmation"
-                  />
-                </div>
-              )}
-
-              {isOnline && isGroupLimited && (
-                <div className="space-y-2">
-                  <Label htmlFor="online_meeting_url">Meeting link</Label>
-                  <Input
-                    id="online_meeting_url"
-                    type="url"
-                    placeholder="https://meet.example.com/your-meeting"
-                    value={formData.online_meeting_url}
-                    onChange={(e) => handleInputChange('online_meeting_url', e.target.value)}
-                    data-testid="input-online-meeting-url"
-                  />
-                  <p className="text-xs text-slate-500">
-                    Paste the link attendees will use to join (Zoom, Google Meet, Teams, etc.). Set the start and end times above.
+          {/* Group Event banner + audience choice (group-limited mode only) */}
+          {isGroupLimited && (
+            <Card className="border-slate-200 shadow-sm mb-6">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Users className="h-5 w-5 text-blue-600" />
+                  Group Event
+                </CardTitle>
+                <CardDescription>This event belongs to your group</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                  <p className="text-sm text-blue-900" data-testid="text-group-locked">
+                    This event is for <span className="font-semibold">{groupName || 'your group'}</span>.
                   </p>
                 </div>
-              )}
-
-              {isOnline && !isTraining && (
-                <AttendancePolicyEditor
-                  value={attendancePolicy}
-                  onChange={setAttendancePolicy}
-                  targetSupported={hasSupportedAttendanceTarget(attendancePolicy, {
-                    isOnline,
-                    zoomMeetingId: selectedMeetingId,
-                    zoomWebinarId: selectedWebinarId,
-                    teamsOnlineMeetingId: teamsMeeting.teams_online_meeting_id,
-                    teamsJoinWebUrl: teamsMeeting.teams_join_web_url,
-                    teamsOrganiserMicrosoftUserId: teamsMeeting.teams_organiser_microsoft_user_id,
-                    teamsOutlookConnectionId: teamsMeeting.teams_outlook_connection_id,
-                  })}
-                  testId="event-attendance-policy"
-                  zoomRegistrationRequired={onlineProvider === 'zoom'
-                    ? linkedZoomRegistrationRequired({
-                      meetings, webinars,
-                      zoomMeetingId: zoomType === 'meeting' ? selectedMeetingId : null,
-                      zoomWebinarId: zoomType === 'webinar' ? selectedWebinarId : null,
-                    })
-                    : null}
-                />
-              )}
-
-              {/* Training events set Zoom per agenda item (Task #3436), so no event-level Zoom selection.
-                  Immediate events (Task #3691) also skip Zoom — they have no schedule. */}
-              {isOnline && !isGroupLimited && !isTraining && !isImmediate && (
-                <div className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button type="button" size="sm" variant={onlineProvider === 'zoom' ? 'default' : 'outline'}
-                      onClick={() => setOnlineProvider('zoom')}>Zoom</Button>
-                    <Button type="button" size="sm" variant={onlineProvider === 'teams' ? 'default' : 'outline'}
-                      onClick={() => {
-                        setOnlineProvider('teams');
-                        setSelectedMeetingId('');
-                        setSelectedWebinarId('');
-                      }}>Microsoft Teams</Button>
+                <div className="space-y-2">
+                  <Label className="text-base font-medium">Who can see this event?</Label>
+                  <div className="flex gap-2 flex-wrap">
+                    <Button
+                      type="button"
+                      variant={!groupEventPublic ? 'default' : 'outline'}
+                      onClick={() => setGroupEventPublic(false)}
+                      data-testid="button-audience-group"
+                    >
+                      <Users className="h-4 w-4 mr-2" />
+                      Group members only
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={groupEventPublic ? 'default' : 'outline'}
+                      onClick={() => setGroupEventPublic(true)}
+                      data-testid="button-audience-public"
+                    >
+                      <Globe className="h-4 w-4 mr-2" />
+                      Public
+                    </Button>
                   </div>
-                  {onlineProvider === 'teams' ? (
-                    <TeamsMeetingConfig
-                      value={teamsMeeting}
-                      onChange={setTeamsMeeting}
-                      subject={formData.title}
-                      startDateTime={formData.start_date}
-                      endDateTime={formData.end_date}
-                      timezone={formData.timezone}
-                      testId="event-teams-meeting"
-                    />
-                  ) : (
-                  <>
-                  <div className="space-y-2">
-                    <Label>Zoom Event Type</Label>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant={zoomType === 'webinar' ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => {
-                          setZoomType('webinar');
-                          setSelectedMeetingId('');
-                        }}
-                        data-testid="button-zoom-type-webinar"
-                      >
-                        <Users className="h-4 w-4 mr-2" />
-                        Webinar
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={zoomType === 'meeting' ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => {
-                          setZoomType('meeting');
-                          setSelectedWebinarId('');
-                        }}
-                        data-testid="button-zoom-type-meeting"
-                      >
-                        <Video className="h-4 w-4 mr-2" />
-                        Meeting
-                      </Button>
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      {zoomType === 'webinar' 
-                        ? 'Webinars are for large audiences with panel and registration features'
-                        : 'Meetings are for interactive sessions with all participants able to share video/audio'
-                      }
-                    </p>
-                  </div>
-
-                  {zoomType === 'webinar' && (
-                    <>
-                      <div className="space-y-2">
-                        <Label>Select Zoom Webinar</Label>
-                        <ZoomSessionPicker items={webinars} value={selectedWebinarId} onValueChange={setSelectedWebinarId}
-                          loading={loadingWebinars} error={webinarsError} onRetry={retryWebinars} kind="webinar"
-                          formatDate={formatWebinarDateTime} testId="select-webinar-trigger" />
-                      </div>
-
-                      {selectedWebinar && (
-                        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Users className="h-4 w-4 text-green-600" />
-                            <span className="font-medium text-green-900">Webinar Selected</span>
-                          </div>
-                          <div className="space-y-1 text-sm text-green-800">
-                            <p><strong>Topic:</strong> {selectedWebinar.topic}</p>
-                            <p><strong>Date:</strong> {formatWebinarDateTime(selectedWebinar)}</p>
-                            <p><strong>Duration:</strong> {selectedWebinar.duration_minutes || selectedWebinar.duration} minutes</p>
-                            {selectedWebinar.timezone && (
-                              <p><strong>Timezone:</strong> {selectedWebinar.timezone}</p>
-                            )}
-                            <div className="mt-2 pt-2 border-t border-green-300">
-                              <p className="flex items-center gap-2">
-                                <strong>Join Link:</strong>
-                                {loadingJoinLinkSettings ? (
-                                  <span className="text-slate-500">Loading settings...</span>
-                                ) : getShowJoinLink(selectedWebinarId) ? (
-                                  <span className="text-green-700">Will be visible on event page</span>
-                                ) : (
-                                  <span className="text-warning">Hidden - members must register via ticket purchase</span>
-                                )}
-                              </p>
-                              <p className="text-xs text-green-600 mt-1">
-                                Change this setting in Zoom Webinar Provisioning
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {zoomType === 'meeting' && (
-                    <>
-                      <div className="space-y-2">
-                        <Label>Select Zoom Meeting</Label>
-                        <ZoomSessionPicker items={meetings} value={selectedMeetingId} onValueChange={setSelectedMeetingId}
-                          loading={loadingMeetings} error={meetingsError} onRetry={retryMeetings} kind="meeting"
-                          formatDate={formatWebinarDateTime} testId="select-meeting-trigger" />
-                      </div>
-
-                      {selectedMeeting && (
-                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Video className="h-4 w-4 text-blue-600" />
-                            <span className="font-medium text-blue-900">Meeting Selected</span>
-                          </div>
-                          <div className="space-y-1 text-sm text-blue-800">
-                            <p><strong>Topic:</strong> {selectedMeeting.topic}</p>
-                            <p><strong>Date:</strong> {formatWebinarDateTime(selectedMeeting)}</p>
-                            <p><strong>Duration:</strong> {selectedMeeting.duration_minutes} minutes</p>
-                            {selectedMeeting.timezone && (
-                              <p><strong>Timezone:</strong> {selectedMeeting.timezone}</p>
-                            )}
-                            <div className="mt-2 pt-2 border-t border-blue-300">
-                              <p className="text-blue-700">
-                                Join link will be visible on event page
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  </>
-                  )}
+                  <p className="text-xs text-slate-500">
+                    {groupEventPublic
+                      ? 'Anyone can view and register for this event.'
+                      : 'Only members of your group can view and register for this event.'}
+                  </p>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Training event toggle + agenda for all regular events (Tasks #3419, #3512) */}
           {!isGroupLimited && (
@@ -1919,8 +1819,6 @@ export default function CreateEvent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!isGroupLimited && <PrivateEventToggle checked={isPrivate} onCheckedChange={setIsPrivate} />}
-              {!isGroupLimited && <MembersRegisterOthersToggle checked={membersCanRegisterOthers} onCheckedChange={setMembersCanRegisterOthers} />}
               {/* Program vs One-off Toggle (hidden for group-limited events — group events are always one-off free events) */}
               {!isGroupLimited && (
               <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
@@ -2036,6 +1934,25 @@ export default function CreateEvent() {
                   Friendly URL for sharing. Auto-generated from title, or enter your own.
                 </p>
               </div>
+
+              <SEOSettings
+                seoTitle={seoTitle}
+                onSeoTitleChange={setSeoTitle}
+                seoDescription={seoDescription}
+                onSeoDescriptionChange={setSeoDescription}
+                ogImageUrl={ogImageUrl}
+                onOgImageUrlChange={setOgImageUrl}
+                defaultTitle={formData.title}
+                defaultDescription={formData.summary}
+              />
+              {/* No previewPath: there is no saved page to fetch yet. */}
+              <UnfurlPreview
+                title={seoTitle || formData.title || ''}
+                description={seoDescription || formData.summary || ''}
+                image={ogImageUrl || formData.image_url || ''}
+                url={slug ? `${window.location.origin}/events/${slug}` : ''}
+                previewPath={null}
+              />
 
               <div className="space-y-2">
                 <Label htmlFor="summary">Summary</Label>
@@ -2184,13 +2101,15 @@ export default function CreateEvent() {
                 />
               )}
 
-              {/* Simple creation has no sponsor-assignment workflow. The display
-                  preference is still available so it is not silently defaulted. */}
-              <EventPeopleDisplayModeField
-                field="sponsor"
-                label="Sponsors"
-                value={formData.sponsor_display_mode}
-                onChange={(value) => handleInputChange("sponsor_display_mode", value)}
+              <EventSponsorsSection
+                displayMode={formData.sponsor_display_mode}
+                onDisplayModeChange={(value) => handleInputChange("sponsor_display_mode", value)}
+                selectedSponsorIds={selectedSponsors}
+                onSelectedSponsorIdsChange={setSelectedSponsors}
+                sponsorDetails={sponsorDetails}
+                onSponsorDetailsChange={(id, val) => setSponsorDetails(prev => ({ ...prev, [id]: val }))}
+                sponsorCategories={sponsorCategories}
+                onSponsorCategoryChange={(id, val) => setSponsorCategories(prev => ({ ...prev, [id]: val }))}
               />
 
               {/* Event Filter Tags - Grouped by Category */}
@@ -2326,81 +2245,86 @@ export default function CreateEvent() {
                   </p>
                 </div>
 
-                {eventTypes.length > 0 && (
-                  <div className="space-y-2">
-                    <Label htmlFor="event_type">Event Type</Label>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" className="w-full justify-between font-normal" data-testid="select-event-type">
-                          {formData.event_type?.length > 0
-                            ? formData.event_type.join(', ')
-                            : "Select event types..."}
-                          <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-full min-w-[260px] p-2" align="start">
-                        <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
-                          {eventTypes.map((type, idx) => {
-                            const typeName = typeof type === 'string' ? type : type.name;
-                            const isSelected = formData.event_type?.includes(typeName);
-                            return (
-                              <button
-                                key={idx}
-                                type="button"
-                                className={`flex items-center gap-2 px-2 py-1.5 rounded text-sm text-left hover-elevate ${isSelected ? 'bg-accent' : ''}`}
-                                data-testid={`option-event-type-${idx}`}
-                                onClick={() => {
-                                  const current = formData.event_type || [];
-                                  const updated = isSelected
-                                    ? current.filter(t => t !== typeName)
-                                    : [...current, typeName];
-                                  handleInputChange('event_type', updated);
-                                }}
-                              >
-                                <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${isSelected ? 'bg-primary border-primary' : 'border-input'}`}>
-                                  {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
-                                </div>
-                                {typeName}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {formData.event_type?.length > 0 && (
-                          <button
-                            type="button"
-                            className="w-full mt-2 pt-2 border-t text-xs text-muted-foreground hover:text-foreground text-center"
-                            onClick={() => handleInputChange('event_type', [])}
-                            data-testid="button-clear-event-types"
-                          >
-                            Clear all
-                          </button>
-                        )}
-                      </PopoverContent>
-                    </Popover>
-                    <p className="text-xs text-slate-500">
-                      Categorize this event by type (e.g., Workshop, Training). You can select multiple types.
-                    </p>
-                  </div>
-                )}
-                {!isGroupLimited && (
-                  <div className="space-y-2">
-                    <Label htmlFor="internal_event_type">Internal Event Type</Label>
-                    <Select value={formData.internal_event_type || "__none__"} onValueChange={(value) => {
-                      // Ignore native-select hydration; clearing is explicit.
-                      if (value === "") return;
-                      handleInputChange('internal_event_type', value === "__none__" ? "" : value);
-                    }}>
-                      <SelectTrigger id="internal_event_type" data-testid="select-internal-event-type"><SelectValue placeholder="No internal type" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">No internal type</SelectItem>
-                        {internalEventTypes.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-slate-500">Private classification; not shown to attendees.</p>
-                  </div>
-                )}
+                <XeroAccountCodeField
+                  value={formData.xero_account_code}
+                  onChange={(value) => handleInputChange('xero_account_code', value)}
+                  systemSettings={systemSettings}
+                />
               </div>
 
+              {eventTypes.length > 0 && (
+                <div className="space-y-2">
+                  <Label htmlFor="event_type">Event Type</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="w-full justify-between font-normal" data-testid="select-event-type">
+                        {formData.event_type?.length > 0
+                          ? formData.event_type.join(', ')
+                          : "Select event types..."}
+                        <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-full min-w-[260px] p-2" align="start">
+                      <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                        {eventTypes.map((type, idx) => {
+                          const typeName = typeof type === 'string' ? type : type.name;
+                          const isSelected = formData.event_type?.includes(typeName);
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              className={`flex items-center gap-2 px-2 py-1.5 rounded text-sm text-left hover-elevate ${isSelected ? 'bg-accent' : ''}`}
+                              data-testid={`option-event-type-${idx}`}
+                              onClick={() => {
+                                const current = formData.event_type || [];
+                                const updated = isSelected
+                                  ? current.filter(t => t !== typeName)
+                                  : [...current, typeName];
+                                handleInputChange('event_type', updated);
+                              }}
+                            >
+                              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${isSelected ? 'bg-primary border-primary' : 'border-input'}`}>
+                                {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
+                              </div>
+                              {typeName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {formData.event_type?.length > 0 && (
+                        <button
+                          type="button"
+                          className="w-full mt-2 pt-2 border-t text-xs text-muted-foreground hover:text-foreground text-center"
+                          onClick={() => handleInputChange('event_type', [])}
+                          data-testid="button-clear-event-types"
+                        >
+                          Clear all
+                        </button>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                  <p className="text-xs text-slate-500">
+                    Categorize this event by type (e.g., Workshop, Training). You can select multiple types.
+                  </p>
+                </div>
+              )}
+              {!isGroupLimited && (
+                <div className="space-y-2">
+                  <Label htmlFor="internal_event_type">Internal Event Type</Label>
+                  <Select value={formData.internal_event_type || "__none__"} onValueChange={(value) => {
+                    // Ignore native-select hydration; clearing is explicit.
+                    if (value === "") return;
+                    handleInputChange('internal_event_type', value === "__none__" ? "" : value);
+                  }}>
+                    <SelectTrigger id="internal_event_type" data-testid="select-internal-event-type"><SelectValue placeholder="No internal type" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">No internal type</SelectItem>
+                      {internalEventTypes.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500">Private classification; not shown to attendees.</p>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="cta_override_url">CTA Override URL</Label>
                 <Input
@@ -2569,11 +2493,53 @@ export default function CreateEvent() {
             </CardContent>
           </Card>
 
+          <Card className="border-slate-200 shadow-sm mb-6">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg">Documents</CardTitle>
+              <CardDescription>
+                Upload public files (programmes, agendas, info packs) shown on the event page. PDFs open in an in-page viewer; other files open in a new tab.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <EventDocumentsManager
+                sectionTitle={documentsSectionTitle}
+                onSectionTitleChange={setDocumentsSectionTitle}
+                documents={attachedDocuments}
+                onDocumentsChange={setAttachedDocuments}
+              />
+            </CardContent>
+          </Card>
+
+          {!isGroupLimited && collectAttendeeOptionsEnabled && (
+          <Card className="border-slate-200 shadow-sm mb-6">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg">Dietary, Allergy &amp; Accessibility Options</CardTitle>
+              <CardDescription>
+                Define the options registrants can choose from for each attendee during booking. Sections with no options are hidden from registrants.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <EventOptionListsEditor
+                dietaryOptions={dietaryOptions}
+                allergyOptions={allergyOptions}
+                accessibilityOptions={accessibilityOptions}
+                onDietaryChange={setDietaryOptions}
+                onAllergyChange={setAllergyOptions}
+                onAccessibilityChange={setAccessibilityOptions}
+              />
+            </CardContent>
+          </Card>
+          )}
+
           <div className="mb-6">
             <RegistrationAssociationConfig value={formData.registration_association_config} roles={roles} loading={loadingRoles}
               onChange={config => setFormData(prev => ({ ...prev, registration_association_config: config }))} />
           </div>
+          </TabsContent>
 
+          <TabsContent value="tickets" forceMount className={TAB_PANEL_CLASS}>
+          {/* Ticket member creation outcomes exist only once there are bookings. */}
+          <AvailableAfterSaving testId="after-saving-member-creation">Ticket member creation outcomes are available after saving.</AvailableAfterSaving>
           {/* Ticket Classes - Only shown for one-off events */}
           {!isProgramEvent && (
             <Card data-tour="event-tickets" className="border-slate-200 shadow-sm mb-6">
@@ -2639,6 +2605,12 @@ export default function CreateEvent() {
                               <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
                                 <Users className="h-3 w-3 mr-1" />
                                 Group ({ticket.group_size || '?'})
+                              </Badge>
+                            )}
+                            {ticket.early_bird_enabled && ticket.early_bird_price && (
+                              <Badge variant="outline" className="text-xs bg-warning/10 text-warning border-warning/30">
+                                <Bird className="h-3 w-3 mr-1" />
+                                Early Bird £{ticket.early_bird_price}
                               </Badge>
                             )}
                           </div>
@@ -2741,6 +2713,11 @@ export default function CreateEvent() {
                           </div>
                           )}
                         </div>
+
+                        {/* Early Bird Pricing (hidden for group-limited events) */}
+                        {!isGroupLimited && !ticket.is_free && (
+                          <TicketEarlyBirdFields ticket={ticket} onChange={(field, value) => updateTicketClass(ticket.id, field, value)} />
+                        )}
 
                         {/* Ticket Availability */}
                         <PublicTicketMemberFields ticket={ticket} groupId={groupId} roles={roles} onChange={patch => setTicketClasses(prev => prev.map(t => t.id === ticket.id ? { ...t, ...patch } : t))} />
@@ -3456,7 +3433,20 @@ export default function CreateEvent() {
               </CardContent>
             </Card>
           )}
+          </TabsContent>
 
+          <TabsContent value="donations" forceMount className={TAB_PANEL_CLASS}>
+          {isDonationGloballyEnabled && (
+            <EventDonationSettings value={donationConfig} onChange={setDonationConfig} />
+          )}
+          </TabsContent>
+
+          <TabsContent value="location" forceMount className={TAB_PANEL_CLASS}>
+          {!isGroupLimited && !isTraining && !isImmediate && (
+            <AvailableAfterSaving testId="after-saving-zoom-link">
+              Zoom link management (attach, change, detach and sync) is available after saving. Choose the delivery mode and any Zoom session below.
+            </AvailableAfterSaving>
+          )}
           <Card className="border-slate-200 shadow-sm mb-6">
             <CardHeader className="pb-4">
               <CardTitle className="text-lg flex items-center gap-2">
@@ -3465,51 +3455,222 @@ export default function CreateEvent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {isOnline ? (
+              <DeliveryModeCardSelector
+                label="Event Type"
+                isOnline={isOnline}
+                onChange={handleDeliveryModeChange}
+                inPersonDescription="Event will be held at a physical location"
+                onlineDescription={isGroupLimited ? "Event will be hosted via your own meeting link" : "Event will be hosted via Zoom"}
+                testIdPrefix="event-type"
+              />
+              {isOnline && isGroupLimited && (
+                <div className="space-y-2">
+                  <Label htmlFor="online_meeting_url">Meeting link</Label>
+                  <Input
+                    id="online_meeting_url"
+                    type="url"
+                    placeholder="https://meet.example.com/your-meeting"
+                    value={formData.online_meeting_url}
+                    onChange={(e) => handleInputChange('online_meeting_url', e.target.value)}
+                    data-testid="input-online-meeting-url"
+                  />
+                  <p className="text-xs text-slate-500">
+                    Paste the link attendees will use to join (Zoom, Google Meet, Teams, etc.). Set the start and end times above.
+                  </p>
+                </div>
+              )}
+              {/* Training events set Zoom per agenda item (Task #3436), so no event-level Zoom selection.
+                  Immediate events (Task #3691) also skip Zoom — they have no schedule. */}
+              {isOnline && !isGroupLimited && !isTraining && !isImmediate && (
                 <div className="space-y-4">
-                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Globe className="h-4 w-4 text-blue-600" />
-                      <span className="font-medium text-blue-900">Online Event</span>
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" variant={onlineProvider === 'zoom' ? 'default' : 'outline'}
+                      onClick={() => setOnlineProvider('zoom')}>Zoom</Button>
+                    <Button type="button" size="sm" variant={onlineProvider === 'teams' ? 'default' : 'outline'}
+                      onClick={() => {
+                        setOnlineProvider('teams');
+                        setSelectedMeetingId('');
+                        setSelectedWebinarId('');
+                      }}>Microsoft Teams</Button>
+                  </div>
+                  {onlineProvider === 'teams' ? (
+                    <TeamsMeetingConfig
+                      value={teamsMeeting}
+                      onChange={setTeamsMeeting}
+                      subject={formData.title}
+                      startDateTime={formData.start_date}
+                      endDateTime={formData.end_date}
+                      timezone={formData.timezone}
+                      testId="event-teams-meeting"
+                    />
+                  ) : (
+                  <>
+                  <div className="space-y-2">
+                    <Label>Zoom Event Type</Label>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant={zoomType === 'webinar' ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => {
+                          setZoomType('webinar');
+                          setSelectedMeetingId('');
+                        }}
+                        data-testid="button-zoom-type-webinar"
+                      >
+                        <Users className="h-4 w-4 mr-2" />
+                        Webinar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={zoomType === 'meeting' ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => {
+                          setZoomType('meeting');
+                          setSelectedWebinarId('');
+                        }}
+                        data-testid="button-zoom-type-meeting"
+                      >
+                        <Video className="h-4 w-4 mr-2" />
+                        Meeting
+                      </Button>
                     </div>
-                    <p className="text-sm text-blue-800">
-                      {isGroupLimited
-                        ? 'Participants will join via the meeting link you provided in the Event Type section.'
-                        : 'Participants will join via Zoom. The join link will be provided upon registration.'}
+                    <p className="text-xs text-slate-500">
+                      {zoomType === 'webinar' 
+                        ? 'Webinars are for large audiences with panel and registration features'
+                        : 'Meetings are for interactive sessions with all participants able to share video/audio'
+                      }
                     </p>
                   </div>
-                  {isGroupLimited && formData.online_meeting_url && (
-                    <div className="space-y-2">
-                      <Label>Meeting link</Label>
-                      <div className="flex items-center gap-2 p-3 bg-slate-100 rounded-lg">
-                        <LinkIcon className="h-4 w-4 text-slate-500" />
-                        <span className="text-sm text-slate-600 truncate">{formData.online_meeting_url}</span>
+
+                  {zoomType === 'webinar' && (
+                    <>
+                      <div className="space-y-2">
+                        <Label>Select Zoom Webinar</Label>
+                        <ZoomSessionPicker items={webinars} value={selectedWebinarId} onValueChange={setSelectedWebinarId}
+                          loading={loadingWebinars} error={webinarsError} onRetry={retryWebinars} kind="webinar"
+                          formatDate={formatWebinarDateTime} testId="select-webinar-trigger" />
                       </div>
-                    </div>
+
+                      {selectedWebinar && (
+                        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                          <div className="flex items-center gap-2 mb-2">
+                            <Users className="h-4 w-4 text-green-600" />
+                            <span className="font-medium text-green-900">Webinar Selected</span>
+                          </div>
+                          <div className="space-y-1 text-sm text-green-800">
+                            <p><strong>Topic:</strong> {selectedWebinar.topic}</p>
+                            <p><strong>Date:</strong> {formatWebinarDateTime(selectedWebinar)}</p>
+                            <p><strong>Duration:</strong> {selectedWebinar.duration_minutes || selectedWebinar.duration} minutes</p>
+                            {selectedWebinar.timezone && (
+                              <p><strong>Timezone:</strong> {selectedWebinar.timezone}</p>
+                            )}
+                            <div className="mt-2 pt-2 border-t border-green-300">
+                              <p className="flex items-center gap-2">
+                                <strong>Join Link:</strong>
+                                {loadingJoinLinkSettings ? (
+                                  <span className="text-slate-500">Loading settings...</span>
+                                ) : getShowJoinLink(selectedWebinarId) ? (
+                                  <span className="text-green-700">Will be visible on event page</span>
+                                ) : (
+                                  <span className="text-warning">Hidden - members must register via ticket purchase</span>
+                                )}
+                              </p>
+                              <p className="text-xs text-green-600 mt-1">
+                                Change this setting in Zoom Webinar Provisioning
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
-                  {!isGroupLimited && formData.online_url && (
-                    <div className="space-y-2">
-                      <Label>Zoom Join URL</Label>
-                      <div className="flex items-center gap-2 p-3 bg-slate-100 rounded-lg">
-                        <LinkIcon className="h-4 w-4 text-slate-500" />
-                        <span className="text-sm text-slate-600 truncate">{formData.online_url}</span>
+
+                  {zoomType === 'meeting' && (
+                    <>
+                      <div className="space-y-2">
+                        <Label>Select Zoom Meeting</Label>
+                        <ZoomSessionPicker items={meetings} value={selectedMeetingId} onValueChange={setSelectedMeetingId}
+                          loading={loadingMeetings} error={meetingsError} onRetry={retryMeetings} kind="meeting"
+                          formatDate={formatWebinarDateTime} testId="select-meeting-trigger" />
                       </div>
-                    </div>
+
+                      {selectedMeeting && (
+                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                          <div className="flex items-center gap-2 mb-2">
+                            <Video className="h-4 w-4 text-blue-600" />
+                            <span className="font-medium text-blue-900">Meeting Selected</span>
+                          </div>
+                          <div className="space-y-1 text-sm text-blue-800">
+                            <p><strong>Topic:</strong> {selectedMeeting.topic}</p>
+                            <p><strong>Date:</strong> {formatWebinarDateTime(selectedMeeting)}</p>
+                            <p><strong>Duration:</strong> {selectedMeeting.duration_minutes} minutes</p>
+                            {selectedMeeting.timezone && (
+                              <p><strong>Timezone:</strong> {selectedMeeting.timezone}</p>
+                            )}
+                            <div className="mt-2 pt-2 border-t border-blue-300">
+                              <p className="text-blue-700">
+                                Join link will be visible on event page
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  </>
                   )}
                 </div>
-              ) : !isTraining ? (
-                <div className="space-y-2">
-                  <Label htmlFor="location">Venue / Location *</Label>
-                  <Input
-                    id="location"
-                    value={formData.location}
-                    onChange={(e) => handleInputChange('location', e.target.value)}
-                    placeholder="Enter venue address or location name"
-                    required={!isOnline}
-                    data-testid="input-location"
-                  />
-                </div>
-              ) : null}
+              )}
+              {isOnline && !isTraining && (
+                <AttendancePolicyEditor
+                  value={attendancePolicy}
+                  onChange={setAttendancePolicy}
+                  targetSupported={hasSupportedAttendanceTarget(attendancePolicy, {
+                    isOnline,
+                    zoomMeetingId: selectedMeetingId,
+                    zoomWebinarId: selectedWebinarId,
+                    teamsOnlineMeetingId: teamsMeeting.teams_online_meeting_id,
+                    teamsJoinWebUrl: teamsMeeting.teams_join_web_url,
+                    teamsOrganiserMicrosoftUserId: teamsMeeting.teams_organiser_microsoft_user_id,
+                    teamsOutlookConnectionId: teamsMeeting.teams_outlook_connection_id,
+                  })}
+                  testId="event-attendance-policy"
+                  zoomRegistrationRequired={onlineProvider === 'zoom'
+                    ? linkedZoomRegistrationRequired({
+                      meetings, webinars,
+                      zoomMeetingId: zoomType === 'meeting' ? selectedMeetingId : null,
+                      zoomWebinarId: zoomType === 'webinar' ? selectedWebinarId : null,
+                    })
+                    : null}
+                />
+              )}
+              {/* Training events define location per agenda item (Task #3436). */}
+              {!isTraining && (
+              <div className="space-y-2">
+                <Label htmlFor="location">Venue / Location</Label>
+                <Input
+                  id="location"
+                  value={formData.location}
+                  onChange={(e) => handleInputChange('location', e.target.value)}
+                  placeholder="Enter venue address or location name"
+                  disabled={isOnline}
+                  className={isOnline ? "bg-slate-100 cursor-not-allowed" : ""}
+                  data-testid="input-location"
+                />
+                {isOnline && !isGroupLimited && (
+                  <p className="text-xs text-slate-500">
+                    Online event - the join link will be provided upon registration.
+                  </p>
+                )}
+                {isOnline && !isGroupLimited && formData.online_url && (
+                  <div className="flex items-center gap-2 p-3 bg-slate-100 rounded-lg">
+                    <LinkIcon className="h-4 w-4 text-slate-500" />
+                    <span className="text-sm text-slate-600 truncate">{formData.online_url}</span>
+                  </div>
+                )}
+              </div>
+              )}
 
               {/* Available Seats - shown for all event types */}
               <div className="space-y-3">
@@ -3579,55 +3740,53 @@ export default function CreateEvent() {
                     />
                   </div>
                 )}
+                {/* Per-event entrance QR toggle - in-person events only */}
+                {!isOnline && !isGroupLimited && (
+                  <div className="flex items-center justify-between pt-2 border-t">
+                    <div className="flex items-center gap-2">
+                      <QrCode className="h-4 w-4 text-slate-500" />
+                      <div>
+                        <Label htmlFor="qr-on-confirmation" className="text-sm">Entrance QR code</Label>
+                        <p className="text-xs text-slate-500">Attach a check-in QR code to booking confirmation emails</p>
+                      </div>
+                    </div>
+                    <Switch
+                      id="qr-on-confirmation"
+                      checked={qrOnConfirmation}
+                      onCheckedChange={setQrOnConfirmation}
+                      data-testid="switch-qr-on-confirmation"
+                    />
+                  </div>
+                )}
+
+                {!isOnline && !isGroupLimited && (
+                  <BadgePrintingSettings eventType="simple" />
+                )}
               </div>
 
               <EventImageUpload
                 value={formData.image_url}
                 onChange={(url) => handleInputChange('image_url', url)}
               />
+              {formData.image_url && (
+                <FocalPointPicker
+                  imageUrl={formData.image_url}
+                  focalPoint={formData.image_focal_point}
+                  onChange={(point) => handleInputChange('image_focal_point', point)}
+                />
+              )}
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200 shadow-sm mb-6">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg">Documents</CardTitle>
-              <CardDescription>
-                Upload public files (programmes, agendas, info packs) shown on the event page. PDFs open in an in-page viewer; other files open in a new tab.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <EventDocumentsManager
-                sectionTitle={documentsSectionTitle}
-                onSectionTitleChange={setDocumentsSectionTitle}
-                documents={attachedDocuments}
-                onDocumentsChange={setAttachedDocuments}
-              />
-            </CardContent>
-          </Card>
-
-          {!isGroupLimited && collectAttendeeOptionsEnabled && (
-          <Card className="border-slate-200 shadow-sm mb-6">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg">Dietary, Allergy &amp; Accessibility Options</CardTitle>
-              <CardDescription>
-                Define the options registrants can choose from for each attendee during booking. Sections with no options are hidden from registrants.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <EventOptionListsEditor
-                dietaryOptions={dietaryOptions}
-                allergyOptions={allergyOptions}
-                accessibilityOptions={accessibilityOptions}
-                onDietaryChange={setDietaryOptions}
-                onAllergyChange={setAllergyOptions}
-                onAccessibilityChange={setAccessibilityOptions}
-              />
-            </CardContent>
-          </Card>
+          {(selectedWebinarId || selectedMeetingId) && (
+            <AvailableAfterSaving testId="after-saving-zoom-polls">Zoom polls are available after saving.</AvailableAfterSaving>
           )}
+          </TabsContent>
 
+          <TabsContent value="emails" forceMount className={TAB_PANEL_CLASS}>
+            <EventRegistrationCommunication kind="simple" value={communicationCategories} onChange={setCommunicationCategories} />
           {/* Email Configuration (Task #3263) — saved right after the event is created */}
-          <Card className="border-slate-200 shadow-sm">
+          <Card className="border-slate-200 shadow-sm mb-6">
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -3678,75 +3837,28 @@ export default function CreateEvent() {
                 mode="event"
                 hasProgramme={isTraining || agendaLines.length > 0}
               />
-              <EventRegistrationCommunication kind="simple" value={communicationCategories} onChange={setCommunicationCategories} />
+              <p className="text-sm text-slate-600" data-testid="after-saving-email-actions">
+                Save Email Settings and Re-queue reminders and follow-ups are available after saving. Saving the new event stores these email settings.
+              </p>
             </CardContent>
           </Card>
+          </TabsContent>
 
-            </TabsContent>
-            <TabsContent value="cpd" forceMount className="data-[state=inactive]:hidden mb-6">
-              <div className="space-y-6">
-                <EventCpdBadgesSection
-                  eventType="simple"
-                  tickets={isProgramEvent ? [] : ticketClasses}
-                  value={cpdBadgeConfig}
-                  onChange={setCpdBadgeConfig}
-                />
-                <EventCpdPointsSection
-                  eventType="simple"
-                  tickets={isProgramEvent ? [] : ticketClasses}
-                  value={cpdPointsConfig}
-                  onChange={setCpdPointsConfig}
-                />
-                <EventCpdCertificatesSection
-                  canManageEmailTemplates={!!memberInfo && isAccessReady && !isFeatureExcluded('page_EmailTemplateManagement')}
-                  eventType="simple"
-                  tickets={isProgramEvent ? [] : ticketClasses}
-                  eventDates={isTraining && trainingDerivedDates
-                    ? { ...formData, start_date: trainingDerivedDates.start, end_date: trainingDerivedDates.end }
-                    : formData}
-                  value={cpdCertificateConfig}
-                  onChange={setCpdCertificateConfig}
-                />
-              </div>
-            </TabsContent>
+          {tabs.filter(tab => tab.needsSavedEvent).map(tab => (
+            <SavedEventTabPlaceholder key={tab.id} tab={tab} />
+          ))}
           </Tabs>
 
-          <div className="flex items-center justify-end gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => window.location.href = createPageUrl('Events')}
-              disabled={createEventMutation.isPending}
-              data-testid="button-cancel"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              value="save"
-              disabled={createEventMutation.isPending || checkingClashes}
-              className="bg-blue-600 hover:bg-blue-700"
-              data-testid="button-create-event"
-              data-tour="event-save"
-            >
-              {createEventMutation.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4 mr-2" />
-                  Save
-                </>
-              )}
-            </Button>
-            <Button type="submit" value="close" variant="outline"
-              disabled={createEventMutation.isPending || checkingClashes}
-              data-testid="button-save-close">Save &amp; Close</Button>
-          </div>
+          <EventEditorActionBar
+            onCancel={() => window.location.href = createPageUrl('Events')}
+            isSaving={createEventMutation.isPending}
+            disabled={createEventMutation.isPending || checkingClashes}
+            savingLabel="Creating..."
+            saveTestId="button-create-event"
+            tourSave
+          />
         </form>
-      </div>
+      </EventEditorFrame>
 
       <EventClashWarningDialog
         open={clashDialog.open}

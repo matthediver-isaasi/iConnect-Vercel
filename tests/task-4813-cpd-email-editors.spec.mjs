@@ -18,7 +18,7 @@ function resolveSource(base) {
   return base;
 }
 const stubs = {
-  "@/api/base44Client": `export const base44 = window.__cpdEmailEditor.base44;`,
+  "@/api/base44Client": `export const base44 = window.__cpdEmailEditor.base44; export const getActiveTenantId = () => "tenant"; export const subscribeToActiveTenantId = () => () => {};`,
   "@/hooks/useEventTypes": `export const useEventTypes = () => ({ eventTypes: [] });`,
   "@/hooks/useAgendaItemTypes": `export const useAgendaItemTypes = () => ({ agendaItemTypes: [] }); export const inferAgendaTypeBehaviour = () => ({});`,
   "@/hooks/useSpeakerModuleName": `export const useSpeakerModuleName = () => ({ singular: "Speaker", plural: "Speakers" });`,
@@ -182,7 +182,7 @@ async function mountEditor(page, surface, { config = emptyConfig(), emailTemplat
             },
           };
           return {
-            list: empty, filter: empty, get: async () => null,
+            list: empty,  listAll: empty, filter: empty, get: async () => null,
             create: async body => ({ id: `${String(name).toLowerCase()}-fixture`, ...clone(body) }),
             update: async (_id, body) => clone(body), delete: async () => ({}),
           };
@@ -209,6 +209,7 @@ async function mountEditor(page, surface, { config = emptyConfig(), emailTemplat
           emailTemplates: clone(state.emailTemplates),
         };
       } else if (requestUrl.includes("check-event-slug")) body = { available: true };
+      else if (requestUrl.includes("event-registration-communication")) body = { categories: [], category_ids: [] };
       else if (requestUrl.includes("clash")) body = { hasClashes: false, clashes: [] };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     };
@@ -266,14 +267,15 @@ for (const surface of ["create-simple", "complex-create"]) {
   test(`${surface} persists selected email after event creation`, async ({ page }) => {
     await mountEditor(page, surface);
     await chooseEmail(page, "Custom CPD email");
-    if (surface === "complex-create") await page.getByTestId("button-section-details").click();
+    await page.getByTestId(surface === "complex-create" ? "button-section-details" : "button-tab-details").click();
     await page.getByTestId("input-title").fill("Created CPD email fixture");
     if (surface === "create-simple") {
       await page.getByTestId("radio-timing-tbc").click();
-      await page.getByRole("tabpanel", { name: "Details" }).getByText("Standard Ticket", { exact: true }).click();
+      await page.getByTestId("button-tab-tickets").click();
+      await page.getByRole("tabpanel", { name: "Tickets" }).getByText("Standard Ticket", { exact: true }).click();
       await page.locator('[data-testid^="input-ticket-price-"]').fill("25");
     }
-    await page.getByRole("button", { name: "Create Event", exact: true }).click();
+    await page.getByTestId(surface === "create-simple" ? "button-create-event" : "button-save").click();
     const persisted = await savedCertificate(page, 1);
     expect(persisted.config.eventRule.email_template_id).toBe("email-active");
     expect(persisted.config.eventRule.template_id).toBeNull();

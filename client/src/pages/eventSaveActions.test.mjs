@@ -7,21 +7,25 @@ const source = name => fs.readFileSync(new URL(`./${name}.jsx`, import.meta.url)
 const create = source('CreateEvent');
 const edit = source('EditEvent');
 const complex = source('CreateComplexEvent');
+const frame = fs.readFileSync(new URL('../components/events/EventEditorFrame.jsx', import.meta.url), 'utf8');
 const createPageUrl = name => `/${name}`;
 const between = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
 
 test('all event editors compile and expose both save actions', () => {
   for (const text of [create, edit, complex]) {
     assert.doesNotThrow(() => transformSync(text, { loader: 'jsx' }));
+  }
+  for (const text of [create, edit]) {
+    assert.match(text, /<EventEditorActionBar/);
+    assert.match(text, /e\.nativeEvent\?\.submitter\?\.value === 'close'/);
+  }
+  for (const text of [frame, complex]) {
     assert.match(text, /data-testid="button-save-close"/);
     assert.match(text, /Save &amp; Close/);
   }
-  for (const text of [create, edit]) {
-    // The first submit button is Save, so implicit Enter submission stays open.
-    assert.match(text, /type="submit"\s+value="save"/);
-    assert.ok(text.indexOf('value="save"') < text.indexOf('value="close"'));
-    assert.match(text, /e\.nativeEvent\?\.submitter\?\.value === 'close'/);
-  }
+  // The first submit button is Save, so implicit Enter submission stays open.
+  assert.match(frame, /type="submit"\s+value="save"/);
+  assert.ok(frame.indexOf('value="save"') < frame.indexOf('value="close"'));
 });
 
 test('creation opens the saved record by default, preserving training and group context', () => {
@@ -32,20 +36,32 @@ test('creation opens the saved record by default, preserving training and group 
     const params = new URLSearchParams(url.split('?')[1]);
     assert.equal(params.get('id'), 'saved-id');
     for (const [key, value] of new URLSearchParams(search)) assert.equal(params.get(key), value);
+    assert.equal(params.get('tab'), null);
   }
+});
+
+test('creation reopens Edit on the tab the user saved from', () => {
+  const body = between(create, '  const savedEventEditorUrl =', '  // Back-arrow');
+  const url = new Function('window', 'createPageUrl', `${body}; return savedEventEditorUrl('saved-id', 'location');`)(
+    { location: { search: '?training=1' } }, createPageUrl);
+  const params = new URLSearchParams(url.split('?')[1]);
+  assert.equal(params.get('tab'), 'location');
+  assert.equal(params.get('training'), '1');
+  assert.match(edit, /useState\(\(\) => urlParams\.get\('tab'\) \|\| 'details'\)/);
 });
 
 test('simple and training creation respects Save versus Save & Close and failure recovery', () => {
   const callback = between(create, '    onSuccess: ({ createdEvent', '    onError:');
   for (const close of [false, true]) {
-    for (const failure of [null, 'CPD failed']) {
+    for (const [failure, sponsorError] of [[null, null], ['CPD failed', null], [null, 'Sponsor failed']]) {
       const window = { location: { href: '' } };
       const run = new Function('window', 'queryClient', 'toast', 'setTimeout', 'saveAndCloseRef',
-        'backUrl', 'savedEventEditorUrl', `return ({${callback}}).onSuccess;`)(
+        'backUrl', 'savedEventEditorUrl', 'activeTab', `return ({${callback}}).onSuccess;`)(
         window, { invalidateQueries() {} }, { error() {}, success() {} }, fn => fn(),
-        { current: close }, '/GroupEvents', id => `/EditEvent?id=${id}`);
-      run({ createdEvent: { id: 'saved' }, cpdError: failure });
-      assert.equal(window.location.href, close && !failure ? '/GroupEvents' : '/EditEvent?id=saved');
+        { current: close }, '/GroupEvents', (id, tab) => `/EditEvent?id=${id}&tab=${tab}`, 'tickets');
+      run({ createdEvent: { id: 'saved' }, cpdError: failure, sponsorError });
+      assert.equal(window.location.href,
+        close && !failure && !sponsorError ? '/GroupEvents' : '/EditEvent?id=saved&tab=tickets');
     }
   }
 });

@@ -148,12 +148,13 @@ export const STANDARD_TOURS = [
     admin: true,
     feature: 'standard-events',
     autoPaths: ['/createevent'],
-    waitFor: 'event-details',
+    waitFor: 'event-details-tab',
     steps: [
-      { title: 'Create an event', body: 'Fill in this page from top to bottom. Nothing is saved until you choose Save.' },
-      { targets: ['event-details'], title: 'The basics', body: 'Give the event a clear title and description.' },
-      { targets: ['event-status'], title: 'Who can see it', body: 'Choose when and how members can access the event.' },
-      { targets: ['event-tickets'], title: 'Tickets', body: 'Set up what people can book, and what it costs.' },
+      { title: 'Create an event', body: 'Work through the tabs. Nothing is saved until you choose Save.' },
+      // Each step falls back to its tab when the card is on a tab not showing.
+      { targets: ['event-details', 'event-details-tab'], title: 'The basics', body: 'On the Details tab, give the event a clear title and description.' },
+      { targets: ['event-status', 'event-details-tab'], title: 'Who can see it', body: 'Also on Details, choose when and how members can access the event.' },
+      { targets: ['event-tickets', 'event-tickets-tab'], title: 'Tickets', body: 'On the Tickets tab, set up what people can book, and what it costs.' },
       { targets: ['event-save'], title: 'Save your event', body: 'Save when you are ready. You can come back and change it.' },
     ],
   },

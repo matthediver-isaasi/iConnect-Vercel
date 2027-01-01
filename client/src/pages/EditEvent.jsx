@@ -27,7 +27,22 @@ import PrivateEventToggle from "@/components/events/PrivateEventToggle";
 import MembersRegisterOthersToggle from "@/components/events/MembersRegisterOthersToggle";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import {
+  EventEditorActionBar,
+  EventEditorFrame,
+  EventEditorHeader,
+  EventEditorTabList,
+  TAB_PANEL_CLASS,
+  resolveEventEditorTab,
+  useEventEditorTenant,
+  visibleEventEditorTabs,
+} from "@/components/events/EventEditorFrame";
+import EventDonationSettings, { defaultDonationConfig } from "@/components/events/EventDonationSettings";
+import EventSponsorsSection from "@/components/events/EventSponsorsSection";
+import XeroAccountCodeField from "@/components/events/XeroAccountCodeField";
+import TicketEarlyBirdFields from "@/components/events/TicketEarlyBirdFields";
+import { validateTicketEarlyBird } from "@/lib/ticketEarlyBird";
 import { toast } from "sonner";
 import { 
   Calendar, 
@@ -57,10 +72,8 @@ import {
   Download,
   Copy,
   ExternalLink,
-  Gift,
   Bird,
   AlertCircle,
-  Handshake,
   QrCode,
   Receipt
 } from "lucide-react";
@@ -95,7 +108,6 @@ import { SpeakerSelectionModal } from "@/components/SpeakerSelectionModal";
 import SpeakerAwardsSection, { configToFormState, formStateToConfig } from "@/components/events/SpeakerAwardsSection";
 import { reconcileSpeakerAwards, finalRemovedSpeakerIds, hasRelevantAwardedBadge, removedAgendaSpeakerIds, removedAgendaSpeakerGrants } from "@/lib/speakerAwardLifecycle";
 import SpeakerBadgeRemovalDialog from "@/components/events/SpeakerBadgeRemovalDialog";
-import EventSponsorSelector from "@/components/events/EventSponsorSelector";
 import { assignmentCategories } from "@/lib/eventSponsorState.mjs";
 import EventPeopleDisplayModeField from "@/components/events/EventPeopleDisplayModeField";
 import { useSpeakerModuleName } from "@/hooks/useSpeakerModuleName";
@@ -192,10 +204,6 @@ const createEmptyTicketClass = (isDefault = false, defaultVatRate = null) => ({
   early_bird_deadline: ""
 });
 
-// Tab panels are always mounted; inactive ones are hidden via CSS so that
-// in-progress state (uploads, drafts, measurements) survives tab switches.
-const TAB_PANEL_CLASS = "mt-0 data-[state=inactive]:hidden";
-
 export default function EditEvent() {
   const { memberInfo, isAccessReady, isFeatureExcluded } = useMemberAccess();
   const { lacks } = usePackageAccess();
@@ -228,7 +236,13 @@ export default function EditEvent() {
   const [groupEventPublic, setGroupEventPublic] = useState(false);
 
   // Active editor tab (layout only — saving always persists the whole event).
-  const [activeTab, setActiveTab] = useState('details');
+  // Create Event passes ?tab= so its first save reopens the same tab.
+  const [activeTab, setActiveTab] = useState(() => urlParams.get('tab') || 'details');
+  // Take the user to the tab holding the problem, then report it.
+  const failValidation = (tab, message) => {
+    setActiveTab(tab);
+    toast.error(message);
+  };
 
   // Program vs One-off toggle
   const [isProgramEvent, setIsProgramEvent] = useState(true);
@@ -373,14 +387,7 @@ export default function EditEvent() {
   const [seoDescription, setSeoDescription] = useState("");
   const [ogImageUrl, setOgImageUrl] = useState("");
 
-  const [donationConfig, setDonationConfig] = useState({
-    enabled: false,
-    preset_amounts: [5, 10, 25, 50],
-    allow_custom_amount: true,
-    custom_message: '',
-    email_list_key: ''
-  });
-  const [newPresetAmount, setNewPresetAmount] = useState('');
+  const [donationConfig, setDonationConfig] = useState(defaultDonationConfig);
 
   const [formData, setFormData] = useState({
     registration_association_config: normalizeRegistrationAssociationConfig(),
@@ -550,16 +557,8 @@ export default function EditEvent() {
     }
   });
 
-  // Fetch current tenant for embed code generation
-  const { data: currentTenant } = useQuery({
-    queryKey: ['current-tenant'],
-    queryFn: async () => {
-      const response = await fetch('/api/functions/get-current-tenant');
-      const data = await response.json();
-      return data.tenant;
-    },
-    staleTime: 60000,
-  });
+  // Current tenant, for the embed code on the Sharing tab
+  const { data: currentTenant } = useEventEditorTenant();
 
   // Sync fetched emails to state when loaded
   useEffect(() => {
@@ -647,13 +646,6 @@ export default function EditEvent() {
     return setting?.setting_value === 'true';
   }, [systemSettings]);
 
-  const { data: communicationCategories = [] } = useQuery({
-    queryKey: ['communication-categories'],
-    queryFn: () => base44.entities.CommunicationCategory.list({ sort: { display_order: 'asc' } }),
-    enabled: isDonationGloballyEnabled,
-    retry: 1,
-  });
-
   // For EditEvent, we do NOT auto-apply default VAT to existing tickets
   // They were intentionally set (or left blank) when created/edited
   // Only newly added tickets via addTicketClass will get the default
@@ -738,7 +730,6 @@ export default function EditEvent() {
   const [sponsorCategories, setSponsorCategories] = useState({});
   const [sponsorsInitialized, setSponsorsInitialized] = useState(false);
   const [sponsorsLoadFailed, setSponsorsLoadFailed] = useState(false);
-  const [sponsorsExpanded, setSponsorsExpanded] = useState(false);
 
   // Selected filter tags state
   const [selectedFilterTags, setSelectedFilterTags] = useState([]);
@@ -1644,35 +1635,39 @@ export default function EditEvent() {
     // Guard against double-submit while a clash check is already running.
     if (checkingClashes || updateEventMutation.isPending) return;
 
+    const associationErrors = validateRegistrationAssociationConfig(formData.registration_association_config, roles);
+    if (associationErrors.length > 0) {
+      failValidation('details', associationErrors[0]);
+      return;
+    }
     const releaseErrors = [
-      ...validateRegistrationAssociationConfig(formData.registration_association_config, roles),
       ...validateTicketReleases(isOneOffEvent ? ticketClasses : []),
       ...validateTicketConfirmations(isOneOffEvent ? ticketClasses : []),
       ...validateTicketMemberPolicies(isOneOffEvent && !isGroupLimited ? ticketClasses : [], roles),
     ];
     if (releaseErrors.length > 0) {
-      toast.error(releaseErrors[0]);
+      failValidation('tickets', releaseErrors[0]);
       return;
     }
 
     if (cpdPointsConfig !== null) {
       const cpdPointsErrors = validateEventCpdPointsConfig(cpdPointsConfig, isOneOffEvent ? ticketClasses : []);
       if (cpdPointsErrors.length > 0) {
-        toast.error(cpdPointsErrors[0]);
+        failValidation('cpd', cpdPointsErrors[0]);
         return;
       }
     }
     if (cpdCertificateConfig !== null) {
       const certificateErrors = validateEventCpdCertificateConfig(cpdCertificateConfig, isOneOffEvent ? ticketClasses : []);
       if (certificateErrors.length > 0) {
-        toast.error(certificateErrors[0]);
+        failValidation('cpd', certificateErrors[0]);
         return;
       }
     }
 
     // Only require program_tag for program events
     if (!isOneOffEvent && !formData.program_tag) {
-      toast.error('Please select a program');
+      failValidation('details', 'Please select a program');
       return;
     }
     
@@ -1680,7 +1675,7 @@ export default function EditEvent() {
     // start/end dates from the agenda lines instead (Task #3419).
     // Immediate events (Task #3691) also skip the date requirement.
     if (eventTiming !== 'tbc' && !isImmediate && !formData.start_date && !isTraining) {
-      toast.error('Please set a start date');
+      failValidation('details', 'Please set a start date');
       return;
     }
 
@@ -1692,7 +1687,7 @@ export default function EditEvent() {
       const agendaErrors = validateAgendaLines(agendaLines, agendaItemTypes, attendancePolicy, isTraining);
       if (isTraining && eventTiming !== 'tbc') agendaErrors.push(...(trainingDerivedDates?.errors || []));
       if (agendaErrors.length > 0) {
-        toast.error(agendaErrors[0]);
+        failValidation('details', agendaErrors[0]);
         return;
       }
     }
@@ -1705,7 +1700,7 @@ export default function EditEvent() {
         zoomWebinarId: zoomLine?.zoom_webinar_id,
       }, 'Default agenda attendance tracking');
       if (attendanceErrors.length > 0) {
-        toast.error(attendanceErrors[0]);
+        failValidation('details', attendanceErrors[0]);
         return;
       }
     } else {
@@ -1719,13 +1714,13 @@ export default function EditEvent() {
         teamsOutlookConnectionId: formData.teams_outlook_connection_id,
       });
       if (attendanceErrors.length > 0) {
-        toast.error(attendanceErrors[0]);
+        failValidation('location', attendanceErrors[0]);
         return;
       }
     }
 
     if (!formData.title || !formData.title.trim()) {
-      toast.error('Please enter an event title');
+      failValidation('details', 'Please enter an event title');
       return;
     }
 
@@ -1741,21 +1736,21 @@ export default function EditEvent() {
         validMeetingUrl = false;
       }
       if (!validMeetingUrl) {
-        toast.error('Please enter a valid meeting link (e.g. https://meet.example.com/your-meeting)');
+        failValidation('location', 'Please enter a valid meeting link (e.g. https://meet.example.com/your-meeting)');
         return;
       }
     }
 
     // Summary length validation
     if (formData.summary && formData.summary.length > summaryMaxLength) {
-      toast.error(`Summary exceeds the maximum length of ${summaryMaxLength} characters`);
+      failValidation('details', `Summary exceeds the maximum length of ${summaryMaxLength} characters`);
       return;
     }
 
     // Validation for one-off event ticket classes
     if (isOneOffEvent) {
       if (ticketClasses.length === 0) {
-        toast.error('Please add at least one ticket class');
+        failValidation('tickets', 'Please add at least one ticket class');
         return;
       }
 
@@ -1764,49 +1759,49 @@ export default function EditEvent() {
         const ticketLabel = ticket.name || `Ticket ${i + 1}`;
 
         if (!ticket.name || ticket.name.trim() === "") {
-          toast.error(`Please enter a name for ${ticketLabel}`);
+          failValidation('tickets', `Please enter a name for ${ticketLabel}`);
           return;
         }
 
         // Price validation: either is_free must be true, or price must be > 0
         if (!ticket.is_free) {
           if (ticket.price === "" || ticket.price === null || ticket.price === undefined) {
-            toast.error(`Please enter a price for "${ticket.name}" or mark it as free`);
+            failValidation('tickets', `Please enter a price for "${ticket.name}" or mark it as free`);
             return;
           }
           const price = parseFloat(ticket.price);
           if (isNaN(price) || price <= 0) {
-            toast.error(`Price for "${ticket.name}" must be greater than zero, or mark the ticket as free`);
+            failValidation('tickets', `Price for "${ticket.name}" must be greater than zero, or mark the ticket as free`);
             return;
           }
         }
 
         if (ticket.offer_type === "bogo") {
           if (!ticket.bogo_buy_quantity || !ticket.bogo_get_free_quantity) {
-            toast.error(`Please enter BOGO quantities for "${ticket.name}"`);
+            failValidation('tickets', `Please enter BOGO quantities for "${ticket.name}"`);
             return;
           }
           const buyQty = parseInt(ticket.bogo_buy_quantity);
           const freeQty = parseInt(ticket.bogo_get_free_quantity);
           if (isNaN(buyQty) || buyQty < 1 || isNaN(freeQty) || freeQty < 1) {
-            toast.error(`BOGO quantities for "${ticket.name}" must be positive integers`);
+            failValidation('tickets', `BOGO quantities for "${ticket.name}" must be positive integers`);
             return;
           }
         }
 
         if (ticket.offer_type === "bulk_discount") {
           if (!ticket.bulk_discount_threshold || !ticket.bulk_discount_percentage) {
-            toast.error(`Please enter bulk discount settings for "${ticket.name}"`);
+            failValidation('tickets', `Please enter bulk discount settings for "${ticket.name}"`);
             return;
           }
           const threshold = parseInt(ticket.bulk_discount_threshold);
           const percentage = parseFloat(ticket.bulk_discount_percentage);
           if (isNaN(threshold) || threshold < 2) {
-            toast.error(`Bulk threshold for "${ticket.name}" must be at least 2`);
+            failValidation('tickets', `Bulk threshold for "${ticket.name}" must be at least 2`);
             return;
           }
           if (isNaN(percentage) || percentage < 0 || percentage > 100) {
-            toast.error(`Bulk percentage for "${ticket.name}" must be between 0 and 100`);
+            failValidation('tickets', `Bulk percentage for "${ticket.name}" must be between 0 and 100`);
             return;
           }
         }
@@ -1814,30 +1809,15 @@ export default function EditEvent() {
         if (ticket.is_group_ticket) {
           const groupSize = parseInt(ticket.group_size);
           if (!ticket.group_size || isNaN(groupSize) || groupSize < 2) {
-            toast.error(`Group size for "${ticket.name}" must be at least 2`);
+            failValidation('tickets', `Group size for "${ticket.name}" must be at least 2`);
             return;
           }
         }
 
-        if (ticket.early_bird_enabled) {
-          const ebPrice = parseFloat(ticket.early_bird_price);
-          if (!ticket.early_bird_price || isNaN(ebPrice) || ebPrice <= 0) {
-            toast.error(`Early bird price for "${ticket.name}" must be greater than zero`);
-            return;
-          }
-          const stdPrice = parseFloat(ticket.price);
-          if (!isNaN(stdPrice) && ebPrice >= stdPrice) {
-            toast.error(`Early bird price for "${ticket.name}" must be less than the standard price (£${stdPrice})`);
-            return;
-          }
-          if (!ticket.early_bird_deadline) {
-            toast.error(`Please set an early bird deadline for "${ticket.name}"`);
-            return;
-          }
-          if (new Date(ticket.early_bird_deadline) <= new Date()) {
-            toast.error(`Early bird deadline for "${ticket.name}" must be in the future`);
-            return;
-          }
+        const earlyBirdError = validateTicketEarlyBird(ticket);
+        if (earlyBirdError) {
+          failValidation('tickets', earlyBirdError);
+          return;
         }
 
         // Validate ticket availability is not reduced below sold count
@@ -1845,7 +1825,7 @@ export default function EditEvent() {
           const soldCount = ticketClassSoldCounts[ticket.id] || 0;
           const availableCount = parseInt(ticket.available_count);
           if (!isNaN(availableCount) && availableCount < soldCount) {
-            toast.error(`Cannot reduce availability for "${ticket.name}" below ${soldCount} (tickets already sold)`);
+            failValidation('tickets', `Cannot reduce availability for "${ticket.name}" below ${soldCount} (tickets already sold)`);
             return;
           }
         }
@@ -1856,7 +1836,7 @@ export default function EditEvent() {
     if (!unlimitedSeats) {
       const seats = Number(formData.available_seats);
       if (formData.available_seats === '' || !Number.isSafeInteger(seats) || seats < 0) {
-        toast.error('Please enter a valid number of seats (or enable "Unlimited")');
+        failValidation('location', 'Please enter a valid number of seats (or enable "Unlimited")');
         return;
       }
     }
@@ -1865,7 +1845,7 @@ export default function EditEvent() {
     const registrationEnd = isTraining ? trainingDerivedDates?.end : formData.end_date;
     if (formData.registration_closes_at && registrationEnd) {
       if (new Date(formData.registration_closes_at) > new Date(registrationEnd)) {
-        toast.error('Registration close date cannot be after the event end date');
+        failValidation('details', 'Registration close date cannot be after the event end date');
         return;
       }
     }
@@ -1880,7 +1860,7 @@ export default function EditEvent() {
     }
     
     if (slugError || checkingSlug) {
-      toast.error(slugError || 'Please wait while the URL slug is being verified');
+      failValidation('details', slugError || 'Please wait while the URL slug is being verified');
       return;
     }
 
@@ -2255,54 +2235,36 @@ export default function EditEvent() {
     // Hide tabs that would be empty in the current context, and fall back to
     // Details if the active tab becomes hidden (e.g. switching a one-off event
     // to a program event while on the Tickets tab).
-    const visibleTabs = new Set(['details', 'cpd', 'location', 'emails', 'surveys', 'awards']);
-    if (isOneOffEvent) visibleTabs.add('tickets');
-    if (isDonationGloballyEnabled) visibleTabs.add('donations');
-    if (!isGroupLimited) visibleTabs.add('budget');
-    if (eventId && currentTenant?.slug) visibleTabs.add('sharing');
-    const showFunnel = Boolean(eventId) && !isGroupLimited && !lacks('event-funnels');
-    if (showFunnel) visibleTabs.add('funnel');
-    const effectiveTab = visibleTabs.has(activeTab) ? activeTab : 'details';
+    const tabs = visibleEventEditorTabs({
+      isOneOffEvent,
+      donationsEnabled: isDonationGloballyEnabled,
+      isGroupLimited,
+      hasFunnels: !lacks('event-funnels'),
+      hasTenantSlug: Boolean(currentTenant?.slug),
+    });
+    const showFunnel = tabs.some(tab => tab.id === 'funnel');
+    const effectiveTab = resolveEventEditorTab(tabs, activeTab);
 
     return (
-      <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap sm:flex-nowrap items-start gap-4 mb-6">
-          <Button 
-            variant="ghost" 
-            size="icon"
-            className="shrink-0"
-            aria-label="Back to events"
-            onClick={() => {
-              // Group events return to where they came from: the group events
-              // list (when opened from there) or the member group detail page.
-              // Non-group events keep returning to the general Events list.
-              const backGroupId = groupIdParam || event?.member_group_id || null;
-              if (backGroupId) {
-                window.location.href = fromParam === 'GroupEvents'
-                  ? createPageUrl('GroupEvents')
-                  : createPageUrl('MemberGroupDetail') + '?id=' + backGroupId;
-              } else {
-                window.location.href = createPageUrl('Events');
-              }
-            }}
-            data-testid="button-back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-slate-600 mb-1">Edit Event</p>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="min-w-0 text-2xl font-bold text-slate-900 [overflow-wrap:anywhere]" data-testid="event-editor-title">
-                {event.title?.trim() || "Untitled event"}
-              </h1>
-              {isOnlineEvent && (
-                <Badge variant="secondary" className="bg-green-100 text-green-700 border-green-200">
-                  <Video className="w-3 h-3 mr-1" />
-                  Online Event
-                </Badge>
-              )}
-            </div>
-          </div>
+      <EventEditorFrame>
+        <EventEditorHeader
+          eyebrow="Edit Event"
+          title={event.title}
+          isOnline={isOnlineEvent}
+          onBack={() => {
+            // Group events return to where they came from: the group events
+            // list (when opened from there) or the member group detail page.
+            // Non-group events keep returning to the general Events list.
+            const backGroupId = groupIdParam || event?.member_group_id || null;
+            if (backGroupId) {
+              window.location.href = fromParam === 'GroupEvents'
+                ? createPageUrl('GroupEvents')
+                : createPageUrl('MemberGroupDetail') + '?id=' + backGroupId;
+            } else {
+              window.location.href = createPageUrl('Events');
+            }
+          }}
+        >
           {eventId && <EventAnnouncementsLink eventType="simple" eventId={eventId} />}
           {eventId && (
             <Button
@@ -2340,7 +2302,7 @@ export default function EditEvent() {
               Duplicate Event
             </Button>
           )}
-        </div>
+        </EventEditorHeader>
 
 
         {/* noValidate: inactive tab panels are display:none, and the browser
@@ -2353,29 +2315,7 @@ export default function EditEvent() {
               behaviour match the previous single-column layout exactly, and
               saving persists changes made across every tab. */}
           <Tabs value={effectiveTab} onValueChange={setActiveTab}>
-            <TabsList className="mb-6 h-auto flex-wrap justify-start">
-              <TabsTrigger value="details" data-testid="button-tab-details">Details</TabsTrigger>
-              <TabsTrigger value="cpd" data-testid="button-tab-cpd">CPD</TabsTrigger>
-              {isOneOffEvent && (
-                <TabsTrigger value="tickets" data-testid="button-tab-tickets">Tickets</TabsTrigger>
-              )}
-              {isDonationGloballyEnabled && (
-                <TabsTrigger value="donations" data-testid="button-tab-donations">Donations</TabsTrigger>
-              )}
-              <TabsTrigger value="location" data-testid="button-tab-location">Location & Media</TabsTrigger>
-              <TabsTrigger value="emails" data-testid="button-tab-emails">Emails</TabsTrigger>
-              <TabsTrigger value="surveys" data-testid="button-tab-surveys">Surveys</TabsTrigger>
-              <TabsTrigger value="awards" data-testid="button-tab-awards">Awards</TabsTrigger>
-              {!isGroupLimited && (
-                <TabsTrigger value="budget" data-testid="button-tab-budget">Budget</TabsTrigger>
-              )}
-              {showFunnel && (
-                <TabsTrigger value="funnel" data-testid="button-tab-funnel">Funnel</TabsTrigger>
-              )}
-              {eventId && currentTenant?.slug && (
-                <TabsTrigger value="sharing" data-testid="button-tab-sharing">Sharing</TabsTrigger>
-              )}
-            </TabsList>
+            <EventEditorTabList tabs={tabs} isSaved />
 
           <TabsContent value="cpd" forceMount className={TAB_PANEL_CLASS}>
             <div className="space-y-6">
@@ -3029,47 +2969,19 @@ export default function EditEvent() {
               )}
 
               {/* Event Sponsors - Collapsible */}
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <button
-                  type="button"
-                  className="w-full flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 transition-colors"
-                  onClick={() => setSponsorsExpanded(prev => !prev)}
-                  data-testid="button-toggle-sponsors-section"
-                >
-                  <span className="flex items-center gap-2 font-medium text-slate-700">
-                    <Handshake className="h-4 w-4 text-blue-600" />
-                    Sponsors
-                    {selectedSponsors.length > 0 && (
-                      <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{selectedSponsors.length}</span>
-                    )}
-                  </span>
-                  {sponsorsExpanded ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
-                </button>
-                <div className="p-4 border-t border-slate-200">
-                  <EventPeopleDisplayModeField
-                    field="sponsor"
-                    label="Sponsors"
-                    value={formData.sponsor_display_mode}
-                    onChange={(value) => handleInputChange("sponsor_display_mode", value)}
-                  />
-                </div>
-                {sponsorsExpanded && (
-                  <div className="p-4 border-t border-slate-200">
-                    <EventSponsorSelector
-                      eventId={eventId}
-                      eventType="simple"
-                      selectedSponsorIds={selectedSponsors}
-                      onSelectedSponsorIdsChange={setSelectedSponsors}
-                      sponsorDetails={sponsorDetails}
-                      sponsorCategories={sponsorCategories}
-                      onSponsorCategoryChange={(id, val) => setSponsorCategories(prev => ({ ...prev, [id]: val }))}
-                      assignmentsLoading={!sponsorsInitialized}
-                      assignmentsError={sponsorsLoadFailed}
-                      onSponsorDetailsChange={(id, val) => setSponsorDetails(prev => ({ ...prev, [id]: val }))}
-                    />
-                  </div>
-                )}
-              </div>
+              <EventSponsorsSection
+                eventId={eventId}
+                displayMode={formData.sponsor_display_mode}
+                onDisplayModeChange={(value) => handleInputChange("sponsor_display_mode", value)}
+                selectedSponsorIds={selectedSponsors}
+                onSelectedSponsorIdsChange={setSelectedSponsors}
+                sponsorDetails={sponsorDetails}
+                onSponsorDetailsChange={(id, val) => setSponsorDetails(prev => ({ ...prev, [id]: val }))}
+                sponsorCategories={sponsorCategories}
+                onSponsorCategoryChange={(id, val) => setSponsorCategories(prev => ({ ...prev, [id]: val }))}
+                assignmentsLoading={!sponsorsInitialized}
+                assignmentsError={sponsorsLoadFailed}
+              />
 
               {/* Event Filter Tags - Grouped by Category */}
               {eventCategories.length > 0 && (
@@ -3206,24 +3118,11 @@ export default function EditEvent() {
                 )}
 
                 {!isGroupLimited && (
-                <div className="space-y-2">
-                  <Label htmlFor="xero_account_code">Xero Account Code</Label>
-                  <Input
-                    id="xero_account_code"
+                  <XeroAccountCodeField
                     value={formData.xero_account_code}
-                    onChange={(e) => handleInputChange('xero_account_code', e.target.value)}
-                    placeholder={(() => {
-                      const setting = systemSettings.find(s => s.setting_key === 'xero_sales_account_code');
-                      return setting?.setting_value || '200';
-                    })()}
-                    data-testid="input-xero-account-code"
+                    onChange={(value) => handleInputChange('xero_account_code', value)}
+                    systemSettings={systemSettings}
                   />
-                  <p className="text-xs text-slate-500">
-                    {formData.xero_account_code
-                      ? "This event will use its own Xero account code for invoices."
-                      : "Using default from Event Settings. Set a value here to override."}
-                  </p>
-                </div>
                 )}
               </div>
 
@@ -3731,65 +3630,7 @@ export default function EditEvent() {
 
                         {/* Early Bird Pricing (hidden for group-limited events) */}
                         {!isGroupLimited && !ticket.is_free && (
-                          <div className="space-y-3">
-                            <div className="flex items-center gap-2">
-                              <Switch
-                                id={`ticket-early-bird-${ticket.id}`}
-                                checked={ticket.early_bird_enabled || false}
-                                onCheckedChange={(checked) => {
-                                  updateTicketClass(ticket.id, 'early_bird_enabled', checked);
-                                  if (!checked) {
-                                    updateTicketClass(ticket.id, 'early_bird_price', '');
-                                    updateTicketClass(ticket.id, 'early_bird_deadline', '');
-                                  }
-                                }}
-                                data-testid={`switch-early-bird-${ticket.id}`}
-                              />
-                              <Label htmlFor={`ticket-early-bird-${ticket.id}`} className="text-sm font-medium flex items-center gap-1.5">
-                                <Bird className="h-4 w-4 text-warning" />
-                                Early Bird Pricing
-                              </Label>
-                            </div>
-                            {ticket.early_bird_enabled && (
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-2 border-l-2 border-warning/30 ml-1">
-                                <div className="space-y-1.5">
-                                  <Label htmlFor={`ticket-early-bird-price-${ticket.id}`} className="text-sm">
-                                    Early Bird Price (£) *
-                                  </Label>
-                                  <div className="relative w-28">
-                                    <PoundSterling className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                                    <Input
-                                      id={`ticket-early-bird-price-${ticket.id}`}
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      value={ticket.early_bird_price || ''}
-                                      onChange={(e) => updateTicketClass(ticket.id, 'early_bird_price', e.target.value)}
-                                      placeholder="0.00"
-                                      className="pl-9"
-                                      data-testid={`input-early-bird-price-${ticket.id}`}
-                                    />
-                                  </div>
-                                  {ticket.early_bird_price && ticket.price && Number(ticket.early_bird_price) >= Number(ticket.price) && (
-                                    <p className="text-xs text-red-500">Must be less than standard price (£{ticket.price})</p>
-                                  )}
-                                </div>
-                                <div className="space-y-1.5">
-                                  <Label htmlFor={`ticket-early-bird-deadline-${ticket.id}`} className="text-sm">
-                                    Deadline *
-                                  </Label>
-                                  <Input
-                                    id={`ticket-early-bird-deadline-${ticket.id}`}
-                                    type="datetime-local"
-                                    value={ticket.early_bird_deadline ? ticket.early_bird_deadline.slice(0, 16) : ''}
-                                    onChange={(e) => updateTicketClass(ticket.id, 'early_bird_deadline', e.target.value || '')}
-                                    data-testid={`input-early-bird-deadline-${ticket.id}`}
-                                  />
-                                  <p className="text-xs text-slate-500">Price reverts to standard after this date/time</p>
-                                </div>
-                              </div>
-                            )}
-                          </div>
+                          <TicketEarlyBirdFields ticket={ticket} onChange={(field, value) => updateTicketClass(ticket.id, field, value)} />
                         )}
 
                         {/* Ticket Availability */}
@@ -4512,148 +4353,7 @@ export default function EditEvent() {
 
           <TabsContent value="donations" forceMount className={TAB_PANEL_CLASS}>
           {isDonationGloballyEnabled && (
-            <Card className="border-slate-200 shadow-sm mb-6">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Gift className="h-5 w-5 text-pink-600" />
-                  Donation Configuration
-                </CardTitle>
-                <CardDescription>
-                  Configure the donation option shown to users during checkout
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="donation-event-toggle">Enable Donation for this Event</Label>
-                    <p className="text-xs text-slate-500">
-                      When enabled, users paying by card will be offered the chance to donate during checkout.
-                    </p>
-                  </div>
-                  <Switch
-                    id="donation-event-toggle"
-                    checked={donationConfig.enabled}
-                    onCheckedChange={(checked) => setDonationConfig(prev => ({ ...prev, enabled: checked }))}
-                    data-testid="switch-event-donation"
-                  />
-                </div>
-
-                {donationConfig.enabled && (
-                  <div className="space-y-5 pt-4 border-t border-slate-200">
-                    <div className="space-y-3">
-                      <Label>Preset Donation Amounts</Label>
-                      <p className="text-xs text-slate-500">
-                        These amounts will be shown as quick-select options on the donation modal.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {donationConfig.preset_amounts.map((amount, index) => (
-                          <Badge key={index} variant="secondary" className="text-sm gap-1.5">
-                            £{amount}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDonationConfig(prev => ({
-                                  ...prev,
-                                  preset_amounts: prev.preset_amounts.filter((_, i) => i !== index)
-                                }));
-                              }}
-                              className="ml-1 hover:text-red-600"
-                              data-testid={`button-remove-preset-amount-${index}`}
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          </Badge>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="number"
-                          min="1"
-                          step="1"
-                          placeholder="e.g., 100"
-                          value={newPresetAmount}
-                          onChange={(e) => setNewPresetAmount(e.target.value)}
-                          className="w-32"
-                          data-testid="input-new-preset-amount"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            const val = parseFloat(newPresetAmount);
-                            if (val > 0 && !donationConfig.preset_amounts.includes(val)) {
-                              setDonationConfig(prev => ({
-                                ...prev,
-                                preset_amounts: [...prev.preset_amounts, val].sort((a, b) => a - b)
-                              }));
-                              setNewPresetAmount('');
-                            }
-                          }}
-                          data-testid="button-add-preset-amount"
-                        >
-                          <Plus className="h-4 w-4 mr-1" />
-                          Add
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-1">
-                        <Label htmlFor="donation-custom-amount-toggle">Allow Custom Amount</Label>
-                        <p className="text-xs text-slate-500">
-                          Let donors enter any amount instead of choosing from presets.
-                        </p>
-                      </div>
-                      <Switch
-                        id="donation-custom-amount-toggle"
-                        checked={donationConfig.allow_custom_amount}
-                        onCheckedChange={(checked) => setDonationConfig(prev => ({ ...prev, allow_custom_amount: checked }))}
-                        data-testid="switch-donation-custom-amount"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="donation-custom-message">Custom Message</Label>
-                      <p className="text-xs text-slate-500">
-                        This message will be shown on the donation modal to encourage donations.
-                      </p>
-                      <Textarea
-                        id="donation-custom-message"
-                        value={donationConfig.custom_message}
-                        onChange={(e) => setDonationConfig(prev => ({ ...prev, custom_message: e.target.value }))}
-                        placeholder="e.g., Your donation helps us continue our important work..."
-                        rows={3}
-                        data-testid="textarea-donation-message"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="donation-email-list">Email Communication List</Label>
-                      <p className="text-xs text-slate-500">
-                        Donors will be added to this subscription list.
-                      </p>
-                      <Select
-                        value={donationConfig.email_list_key || '_none'}
-                        onValueChange={(value) => setDonationConfig(prev => ({ ...prev, email_list_key: value === '_none' ? '' : value }))}
-                      >
-                        <SelectTrigger data-testid="select-donation-email-list">
-                          <SelectValue placeholder="Select a subscription list" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="_none">No list</SelectItem>
-                          {communicationCategories.filter(cat => cat.is_public && cat.is_active).map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <EventDonationSettings value={donationConfig} onChange={setDonationConfig} />
           )}
           </TabsContent>
 
@@ -5312,41 +5012,15 @@ export default function EditEvent() {
         />
           )}
 
-          <div className="flex items-center justify-end gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => window.location.href = createPageUrl('Events')}
-              disabled={updateEventMutation.isPending}
-              data-testid="button-cancel"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              value="save"
-              disabled={updateEventMutation.isPending || checkingClashes}
-              className="bg-blue-600 hover:bg-blue-700"
-              data-testid="button-save-event"
-            >
-              {updateEventMutation.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4 mr-2" />
-                  Save
-                </>
-              )}
-            </Button>
-            <Button type="submit" value="close" variant="outline"
-              disabled={updateEventMutation.isPending || checkingClashes}
-              data-testid="button-save-close">Save &amp; Close</Button>
-          </div>
+          <EventEditorActionBar
+            onCancel={() => window.location.href = createPageUrl('Events')}
+            isSaving={updateEventMutation.isPending}
+            disabled={updateEventMutation.isPending || checkingClashes}
+            savingLabel="Saving..."
+            saveTestId="button-save-event"
+          />
         </form>
-      </div>
+      </EventEditorFrame>
     );
   };
 

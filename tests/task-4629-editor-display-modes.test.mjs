@@ -11,6 +11,7 @@ const createEvent = read("client/src/pages/CreateEvent.jsx");
 const editEvent = read("client/src/pages/EditEvent.jsx");
 const complexEvent = read("client/src/pages/CreateComplexEvent.jsx");
 const field = read("client/src/components/events/EventPeopleDisplayModeField.jsx");
+const sponsorsSection = read("client/src/components/events/EventSponsorsSection.jsx");
 
 const expectDefaultsAndSave = (source, name) => {
   assert.match(source, /speaker_display_mode:\s*"expanded"/, `${name} defaults speakers to expanded`);
@@ -40,7 +41,7 @@ test("display mode field exposes the exact modes and labels with expanded fallba
 test("simple create defaults and saves both display modes", () => {
   expectDefaultsAndSave(createEvent, "CreateEvent");
   assert.match(createEvent, /field="speaker"[\s\S]*?formData\.speaker_display_mode/);
-  assert.match(createEvent, /field="sponsor"[\s\S]*?formData\.sponsor_display_mode/);
+  assert.match(createEvent, /<EventSponsorsSection[\s\S]*?displayMode=\{formData\.sponsor_display_mode\}/);
 });
 
 test("simple edit loads legacy defaults and saves both display modes", () => {
@@ -48,12 +49,9 @@ test("simple edit loads legacy defaults and saves both display modes", () => {
   assert.match(editEvent, /speaker_display_mode:\s*event\.speaker_display_mode\s*\|\|\s*"expanded"/);
   assert.match(editEvent, /sponsor_display_mode:\s*event\.sponsor_display_mode\s*\|\|\s*"expanded"/);
 
-  const sponsorArea = editEvent.slice(
-    editEvent.indexOf("{/* Event Sponsors - Collapsible */}"),
-    editEvent.indexOf("{/* Event Filter Tags", editEvent.indexOf("{/* Event Sponsors - Collapsible */}")),
-  );
+  assert.match(editEvent, /<EventSponsorsSection[\s\S]*?displayMode=\{formData\.sponsor_display_mode\}/);
   assert.ok(
-    sponsorArea.indexOf('field="sponsor"') < sponsorArea.indexOf("{sponsorsExpanded &&"),
+    sponsorsSection.indexOf('field="sponsor"') < sponsorsSection.indexOf("{expanded &&"),
     "sponsor display mode remains editable without opening the assignment editor",
   );
 });

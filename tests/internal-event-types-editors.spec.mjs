@@ -19,7 +19,7 @@ function resolveSource(base) {
 }
 
 const stubs = {
-  "@/api/base44Client": `export const base44 = window.__internalTypeEditor.base44;`,
+  "@/api/base44Client": `export const base44 = window.__internalTypeEditor.base44; export const getActiveTenantId = () => "tenant"; export const subscribeToActiveTenantId = () => () => {};`,
   "@/hooks/useEventTypes": `export const useEventTypes = () => ({ eventTypes: [] });`,
   "@/hooks/useAgendaItemTypes": `
     export const useAgendaItemTypes = () => ({ agendaItemTypes: [] });
@@ -211,7 +211,7 @@ async function mountEditor(page, surface, simpleOverrides = {}, options = {}) {
         };
         return {
           list: empty,
-          filter: empty,
+          listAll: empty, filter: empty,
           get: async () => null,
           create: async body => ({ id: `${String(name).toLowerCase()}-fixture`, ...clone(body) }),
           update: async (_id, body) => clone(body),
@@ -230,6 +230,8 @@ async function mountEditor(page, surface, simpleOverrides = {}, options = {}) {
       const requestUrl = String(url);
       const body = requestUrl.includes("check-event-slug")
         ? { available: true }
+        : requestUrl.includes("event-registration-communication")
+          ? { categories: [], category_ids: [] }
         : requestUrl.includes("clash")
           ? { hasClashes: false, clashes: [] }
           : [];
@@ -261,12 +263,14 @@ test("CreateEvent saves the selected internal event type", async ({ page }) => {
   await mountEditor(page, "create-simple");
   await page.getByTestId("input-title").fill("Created simple fixture");
   await page.getByTestId("radio-timing-tbc").click();
-  await page.getByRole("tabpanel", { name: "Details" })
+  await page.getByTestId("button-tab-tickets").click();
+  await page.getByRole("tabpanel", { name: "Tickets" })
     .getByText("Standard Ticket", { exact: true })
     .click();
   await page.locator('[data-testid^="input-ticket-price-"]').fill("25");
+  await page.getByTestId("button-tab-details").click();
   await chooseInternalType(page, "Member Engagement");
-  await page.getByRole("button", { name: "Create Event", exact: true }).click();
+  await page.getByTestId("button-create-event").click();
 
   await expect.poll(() => page.evaluate(() => {
     const write = JSON.parse(sessionStorage.getItem("internal-type-last-write") || "null");

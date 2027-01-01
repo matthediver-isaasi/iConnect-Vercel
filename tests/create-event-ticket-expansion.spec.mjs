@@ -88,8 +88,11 @@ async function mount(page) {
     window.fetch = async (url, options = {}) => {
       if ((options.method || 'GET') !== 'GET') return reject(`Unexpected write ${url}`);
       const responses = {
-        '/api/zoom/webinars': [{ id: 'webinar-fixture', topic: 'Fixture webinar', status: 'scheduled', start_time: '2099-06-01T09:00:00Z', duration: 60, timezone: 'Asia/Tokyo' }],
-        '/api/zoom/meetings': [{ id: 'meeting-fixture', topic: 'Fixture meeting', status: 'scheduled', start_time: '2099-06-01T09:00:00Z', duration: 60, timezone: 'America/New_York' }],
+        '/api/zoom/webinars?upcoming=true&status=scheduled': [{ id: 'webinar-fixture', topic: 'Fixture webinar', status: 'scheduled', start_time: '2099-06-01T09:00:00Z', duration: 60, timezone: 'Asia/Tokyo' }],
+        '/api/functions/get-current-tenant': { tenant: { slug: 'fixture' } },
+        '/api/tenant/package-access': { missing: [] },
+        '/api/events/ticket-members?organization_types=true&event_type=simple': { organization_types: [] },
+        '/api/zoom/meetings?upcoming=true&status=scheduled': [{ id: 'meeting-fixture', topic: 'Fixture meeting', status: 'scheduled', start_time: '2099-06-01T09:00:00Z', duration: 60, timezone: 'America/New_York' }],
         '/api/admin/event-cpd-badge-rules?event_type=simple': { rules: [], badges: [] },
         '/api/admin/event-cpd-certificate-rules?event_type=simple': { rules: [], templates: [] },
         '/api/admin/event-registration-communication?event_kind=simple': { categories: [], category_ids: [] },
@@ -118,9 +121,11 @@ async function mount(page) {
 }
 const releases = page => page.locator('[data-testid^="ticket-release-ticket-"]');
 const names = page => page.locator('[data-testid^="input-ticket-name-"]');
-const header = (page, name) => page.getByRole('tabpanel', { name: 'Details' }).getByText(name, { exact: true });
+const header = (page, name) => page.getByRole('tabpanel', { name: 'Tickets' }).getByText(name, { exact: true });
+const openTab = (page, id) => page.getByTestId(`button-tab-${id}`).click();
 test('new events use an explicit total, including zero and unlimited', async ({ page }) => {
   const assertHealthy = await mount(page);
+  await openTab(page, 'location');
   await expect(page.getByText('Total capacity', {exact:true})).toBeVisible();
   const summary = page.getByTestId('event-capacity-summary');
   await expect(summary).toContainText('Booked: 0');
@@ -141,17 +146,20 @@ async function eventZone(page, label) {
 
 test('initial and added tickets expand safely, retaining edits and independent release timezone', async ({ page }) => {
   const assertHealthy = await mount(page);
+  await openTab(page, 'tickets');
   await header(page, 'Standard Ticket').click();
   await expect(names(page)).toHaveValue('Standard Ticket');
   await names(page).fill('Edited ticket');
   const price = page.locator('[data-testid^="input-ticket-price-"]');
   await price.fill('42.50');
-  await releases(page).getByRole('switch').click();
+  await releases(page).locator('[data-testid^="switch-ticket-release-"]').click();
   await expect(releases(page).getByRole('combobox')).toContainText('London');
   await releases(page).getByRole('combobox').click();
   await page.getByTestId('input-timezone-search').fill('Singapore');
   await page.getByTestId('option-timezone-Asia/Singapore').click();
+  await openTab(page, 'details');
   await eventZone(page, 'Paris (CET/CEST)');
+  await openTab(page, 'tickets');
   await expect(releases(page).getByRole('combobox')).toContainText('Singapore');
   await header(page, 'Edited ticket').click();
   await expect(names(page)).toHaveCount(0);
@@ -162,7 +170,7 @@ test('initial and added tickets expand safely, retaining edits and independent r
   await page.getByTestId('button-add-ticket-class').click();
   await expect(names(page)).toHaveCount(2);
   await names(page).nth(1).fill('Second ticket');
-  await releases(page).nth(1).getByRole('switch').click();
+  await releases(page).nth(1).locator('[data-testid^="switch-ticket-release-"]').click();
   await expect(releases(page).nth(1).getByRole('combobox')).toContainText('Paris');
   await header(page, 'Second ticket').click();
   await header(page, 'Second ticket').click();
@@ -174,12 +182,14 @@ for (const kind of ['webinar', 'meeting']) {
   test(`selected Zoom ${kind} timezone takes precedence over event selection`, async ({ page }) => {
     const assertHealthy = await mount(page);
     await eventZone(page, 'Berlin (CET/CEST)');
+    await openTab(page, 'location');
     await page.getByTestId('event-type-online').locator('..').click();
     if (kind === 'meeting') await page.getByTestId('button-zoom-type-meeting').click();
     await page.getByTestId(`select-${kind}-trigger`).click();
-    await page.getByTestId(`select-${kind}-${kind}-fixture`).click();
+    await page.getByRole('option', { name: new RegExp(`Fixture ${kind}`) }).click();
+    await openTab(page, 'tickets');
     await header(page, 'Standard Ticket').click();
-    await releases(page).getByRole('switch').click();
+    await releases(page).locator('[data-testid^="switch-ticket-release-"]').click();
     await expect(releases(page).getByRole('combobox')).toContainText(kind === 'webinar' ? 'Tokyo' : 'New York');
     await expect.poll(() => page.evaluate(() => window.fixture.completedSlugChecks))
       .toEqual([`/api/public/check-event-slug?slug=fixture-${kind}`]);
