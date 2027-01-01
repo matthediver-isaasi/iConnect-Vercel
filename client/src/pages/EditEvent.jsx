@@ -3529,7 +3529,7 @@ export default function EditEvent() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-sm text-slate-500">
-                            <span>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>
+                            <span data-testid={`ticket-heading-price-${ticket.id}`}>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>
                             {!isGroupLimited && (
                               <>
                                 <span className="text-slate-300">|</span>

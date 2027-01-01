@@ -26,6 +26,6 @@ test('paid ticket headings show the price', () => {
 for (const page of ['CreateEvent', 'EditEvent', 'CreateComplexEvent']) {
   test(`${page} ticket headings use the shared price rule`, () => {
     const source = readFileSync(new URL(`../pages/${page}.jsx`, import.meta.url), 'utf8');
-    assert.ok(source.includes('<span>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>'));
+    assert.match(source, /<span[^>]*>\{ticketHeadingPrice\(ticket, \{ isGroupLimited \}\)\}<\/span>/);
   });
 }

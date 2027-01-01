@@ -4120,7 +4120,7 @@ export default function CreateComplexEvent() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-slate-500">
-                          <span>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>
+                          <span data-testid={`ticket-heading-price-${ticket._localId}`}>{ticketHeadingPrice(ticket, { isGroupLimited })}</span>
                           <span className="text-slate-300">|</span>
                           <span className="flex items-center gap-1">
                             <Users className="h-3 w-3" />

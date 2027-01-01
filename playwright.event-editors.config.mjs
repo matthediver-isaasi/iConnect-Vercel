@@ -16,6 +16,7 @@ export default defineConfig({
     "task-4575-editor-routes.spec.mjs",
     "task-4813-cpd-email-editors.spec.mjs",
     "internal-event-types-editors.spec.mjs",
+    "ticket-heading-price.spec.mjs",
   ],
   forbidOnly: true,
   timeout: 90_000,
