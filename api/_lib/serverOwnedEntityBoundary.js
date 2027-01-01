@@ -38,6 +38,10 @@ const SERVER_OWNED_ENTITY_NAMES = new Set([
   'assessmentshortlistdecision', 'awardsoutcomecategory', 'awardsoutcomerevision',
   'awardseventlink', 'awardspublicationrevision', 'awardsdeliveryrelease',
   'awardsdelivery', 'awardscertificateissue', 'awardsauditevent',
+  // Help Centre: read through /api/help (which applies guide access) and
+  // written through /api/platform/help-articles only.
+  'helparticle', 'helparticlechunk', 'helpcategory', 'helpvideo',
+  'helparticledraft', 'helparticlerevision', 'helpslugalias', 'helpfeedback',
 ]);
 
 const GENERIC_SERVER_OWNED_FIELDS = new Map([

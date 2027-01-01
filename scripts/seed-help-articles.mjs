@@ -23,7 +23,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { pathToFileURL } from 'node:url';
 
-const APPLY = process.argv.includes('--apply');
+// Retired: guides are now edited and published in /platform/admin. Writing this
+// text again would overwrite reviewed content, so only the dry run remains.
+const APPLY = false;
+if (process.argv.includes('--apply')) {
+  console.error('This seed is retired. Edit guides in /platform/admin → Help Center.');
+  process.exit(1);
+}
 
 export const ARTICLES = [
   // ------------------------------------------------------------------ Basics

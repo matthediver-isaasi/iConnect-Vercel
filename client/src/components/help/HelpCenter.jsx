@@ -1,309 +1,197 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { base44, getActiveTenantId } from "@/api/base44Client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import React, { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
-  BookOpen,
-  ChevronRight,
-  LifeBuoy,
-  Search,
-  Loader2,
-  ArrowRight,
+  BookOpen, Calendar, ClipboardList, Compass, Gift, Globe, GraduationCap, Handshake, LifeBuoy, Mail, PlayCircle,
+  Search, Shield, User, Users, Wallet,
 } from "lucide-react";
-import dougalAvatar from "/dougal-avatar.webp";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getActiveTenantId } from "@/api/base44Client";
+import AskPanel from "./AskPanel";
+import HelpCard, { Poster, audienceNames, formatName } from "./HelpCard";
+import { helpFetch } from "./helpApi";
 
-const UNCATEGORISED = "General";
-
-async function askHelp(question, surface) {
-  const tenantId = getActiveTenantId();
-  const res = await fetch("/api/help/ask", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(tenantId ? { "X-Tenant-Id": tenantId } : {}),
-    },
-    body: JSON.stringify({ question, surface }),
-  });
-  if (!res.ok) {
-    let message = "We couldn't answer that right now. Please try again.";
-    try {
-      const body = await res.json();
-      if (body?.error) message = body.error;
-    } catch {
-      // keep default
-    }
-    throw new Error(message);
-  }
-  return res.json();
-}
+export const TOPIC_ICONS = {
+  compass: Compass, users: Users, calendar: Calendar, graduation: GraduationCap, handshake: Handshake, book: BookOpen,
+  globe: Globe, mail: Mail, clipboard: ClipboardList, wallet: Wallet, gift: Gift, user: User, shield: Shield,
+};
+const FILTERS = ["q", "audience", "format", "topic"];
 
 /**
- * Help Center index, shared by the portal (/Help) and /admin/help. The caller
- * decides who may read what; article links stay under `basePath`.
+ * Help Centre library, shared by the portal (/Help) and /admin/help. The server
+ * decides what the reader may see.
  */
-export default function HelpCenter({ basePath, surface, isFeatureExcluded, ready = true }) {
-  const [search, setSearch] = useState("");
-  const [question, setQuestion] = useState("");
+export default function HelpCenter({ basePath, surface, supportPath, ready = true }) {
+  const [params, setParams] = useSearchParams();
+  const value = (key) => params.get(key) || "";
+  const page = Number(params.get("page")) || 1;
+  const [term, setTerm] = useState(value("q"));
 
-  const askMutation = useMutation({
-    mutationFn: (q) => askHelp(q, surface),
-  });
-
-  const handleAsk = (e) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (q.length < 3 || askMutation.isPending) return;
-    askMutation.mutate(q);
+  const update = (changes, { replace = false } = {}) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (!("page" in changes)) next.delete("page");
+      for (const [key, v] of Object.entries(changes)) (v ? next.set(key, v) : next.delete(key));
+      return next;
+    }, { replace });
   };
 
-  const answer = askMutation.data;
+  // Keep the box and the address in step, including browser back.
+  const q = value("q");
+  useEffect(() => { setTerm(q); }, [q]);
+  useEffect(() => {
+    if (term.trim() === q) return undefined;
+    const timer = setTimeout(() => update({ q: term.trim() }, { replace: true }), 300);
+    return () => clearTimeout(timer);
+  }, [term]);
 
-  const { data: persona } = useQuery({
-    queryKey: ["/ai-help-persona"],
-    queryFn: async () => {
-      const res = await fetch("/api/public/ai-help-persona", {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to load assistant");
-      return res.json();
-    },
-    staleTime: 5 * 60 * 1000,
+  const query = new URLSearchParams({
+    q, audience: value("audience"), format: value("format"), category: value("topic"), page: String(page),
+    ...(surface ? { surface } : {}),
+  }).toString();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["/api/help/library", getActiveTenantId(), query],
+    queryFn: () => helpFetch(`/api/help/library?${query}`),
+    enabled: ready,
+    placeholderData: (previous) => previous,
+    staleTime: 0,
   });
 
-  const aiName = (persona?.name || "Dougal").trim() || "Dougal";
-  const aiAvatarUrl = persona?.avatarUrl || dougalAvatar;
-  const aiInitial = aiName.charAt(0).toUpperCase();
-  const aiDescription = (persona?.description || "").trim();
-
-  const { data: articles, isLoading, isError } = useQuery({
-    queryKey: ["/help-articles", "published"],
-    queryFn: () =>
-      base44.entities.HelpArticle.list({
-        filter: { status: "published" },
-        sort: { sort_order: "asc" },
-      }),
-  });
-
-  const grouped = useMemo(() => {
-    const list = (Array.isArray(articles) ? articles : []).filter(
-      (article) =>
-        !article.required_feature || !isFeatureExcluded(article.required_feature)
-    );
-    list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
-    const query = search.trim().toLowerCase();
-    const filtered = query
-      ? list.filter((article) => {
-          const haystack = [article.title, article.summary, article.body]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-          return haystack.includes(query);
-        })
-      : list;
-
-    const groups = new Map();
-    for (const article of filtered) {
-      const key = (article.category || "").trim() || UNCATEGORISED;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(article);
-    }
-    return Array.from(groups.entries());
-  }, [articles, search, isFeatureExcluded]);
-
-  const isSearching = search.trim().length > 0;
-
-  if (!ready) {
-    return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8">
-        <Skeleton className="mb-8 h-16 w-full" />
-        <Skeleton className="mb-4 h-40 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
+  const filtering = FILTERS.some((key) => value(key)) || page > 1;
+  const clear = () => { setTerm(""); update(Object.fromEntries(FILTERS.map((k) => [k, ""]))); };
+  const topicName = data?.topics.find((t) => t.slug === value("topic"))?.name;
+  const selected = "h-11 rounded-md border bg-background px-3 text-sm";
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      <div className="mb-8 flex items-start gap-3">
-        <div className="rounded-md bg-primary/10 p-2 text-primary">
-          <LifeBuoy className="h-6 w-6" />
-        </div>
+    <div className="mx-auto w-full max-w-[1280px] space-y-8 px-4 py-8 sm:px-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-help-title">
-            Help Center
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Guides and answers to help you get the most out of the platform.
-          </p>
+          <h1 className="text-3xl font-semibold tracking-tight" data-testid="text-help-title">Help Centre</h1>
+          <p className="mt-1 text-muted-foreground">Learn how to get the most out of iConnect, one step at a time.</p>
         </div>
+        {supportPath && (
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to={supportPath}><LifeBuoy className="h-4 w-4" /> Need support?</Link>
+          </Button>
+        )}
+      </header>
+
+      <AskPanel basePath={basePath} surface={surface} suggestions={data?.suggestions} remember />
+
+      <div className="flex flex-col gap-2 md:flex-row" role="search">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search videos and written guides…" aria-label="Search videos and written guides" className="h-11 pl-9" data-testid="input-help-search" />
+        </div>
+        <select aria-label="Audience" className={selected} value={value("audience")} onChange={(e) => update({ audience: e.target.value })} data-testid="select-help-audience">
+          <option value="">All audiences</option>
+          {data?.audiences.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
+        </select>
+        <select aria-label="Format" className={selected} value={value("format")} onChange={(e) => update({ format: e.target.value })} data-testid="select-help-format">
+          <option value="">All formats</option>
+          <option value="video">Videos (with written guide)</option>
+          <option value="written">Written guides only</option>
+        </select>
+        {filtering && <Button variant="ghost" className="min-h-11" onClick={clear} data-testid="button-help-clear">Clear filters</Button>}
       </div>
 
-      <Card className="mb-8">
-        <CardContent className="pt-6">
-          <div className="mb-3 flex items-center gap-2">
-            <Avatar className="h-16 w-16">
-              <AvatarImage src={aiAvatarUrl} alt={aiName} />
-              <AvatarFallback>{aiInitial}</AvatarFallback>
-            </Avatar>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold" data-testid="text-ask-dougal-heading">Ask {aiName}</h2>
-              {aiDescription && (
-                <p className="text-sm text-muted-foreground" data-testid="text-ai-persona-description">{aiDescription}</p>
-              )}
-            </div>
-          </div>
-          <form onSubmit={handleAsk} className="flex flex-wrap items-center gap-2">
-            <Input
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="e.g. How do I book an event?"
-              className="min-w-0 flex-1"
-              data-testid="input-help-ask"
-            />
-            <Button
-              type="submit"
-              disabled={question.trim().length < 3 || askMutation.isPending}
-              data-testid="button-help-ask"
-            >
-              {askMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ArrowRight className="h-4 w-4" />
-              )}
-              Ask
-            </Button>
-          </form>
+      {(!ready || isLoading) && (
+        <div className="space-y-3" data-testid="help-loading">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
+        </div>
+      )}
+      {isError && (
+        <div className="rounded-md border p-8 text-center" data-testid="help-error">
+          <p className="mb-3 text-muted-foreground">We couldn't load the Help Centre just now.</p>
+          <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+        </div>
+      )}
 
-          {askMutation.isPending && (
-            <div className="mt-4 space-y-2" data-testid="help-ask-loading">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-5/6" />
-              <Skeleton className="h-4 w-2/3" />
-            </div>
-          )}
-
-          {askMutation.isError && !askMutation.isPending && (
-            <p className="mt-4 text-sm text-muted-foreground" data-testid="help-ask-error">
-              {askMutation.error?.message ||
-                "We couldn't answer that right now. Please try again."}
-            </p>
-          )}
-
-          {answer && !askMutation.isPending && !askMutation.isError && (
-            <div className="mt-4" data-testid="help-ask-answer">
-              <p className="whitespace-pre-wrap leading-relaxed text-foreground">
-                {answer.answer}
-              </p>
-              {Array.isArray(answer.sources) && answer.sources.length > 0 && (
-                <div className="mt-4">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Sources
-                  </p>
-                  <div className="flex flex-col gap-2">
-                    {answer.sources.map((source) => (
-                      <Link
-                        key={source.slug}
-                        to={`${basePath}/${encodeURIComponent(source.slug)}`}
-                        className="inline-flex items-center gap-2 text-sm font-medium text-primary hover-elevate rounded-md px-2 py-1 -mx-2"
-                        data-testid={`link-help-source-${source.slug}`}
-                      >
-                        <BookOpen className="h-4 w-4 shrink-0" />
-                        <span>{source.title}</span>
-                      </Link>
+      {data && !isError && (
+        <>
+          {!filtering && (data.featured.length > 0 || data.recommended.length > 0) && (
+            <div className={data.featured.length ? "grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : ""}>
+              {data.featured.length > 0 && (
+                <section>
+                  <h2 className="mb-3 text-lg font-semibold">Featured walkthrough{data.featured.length > 1 ? "s" : ""}</h2>
+                  <div className={data.featured.length > 1 ? "grid gap-4 sm:grid-cols-2" : ""}>
+                    {data.featured.map((guide) => (
+                      <div key={guide.id} className="rounded-md border bg-card p-4">
+                        <Link to={`${basePath}/${encodeURIComponent(guide.slug)}`} aria-hidden="true" tabIndex={-1}><Poster guide={guide} /></Link>
+                        <h3 className="mt-3 text-xl font-semibold">{guide.title}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{guide.summary}</p>
+                        <p className="mt-2 text-xs text-muted-foreground">{[formatName(guide.format), audienceNames(guide.audiences)].filter(Boolean).join(" · ")}</p>
+                        <Button asChild className="mt-3 min-h-11">
+                          <Link to={`${basePath}/${encodeURIComponent(guide.slug)}`}><PlayCircle className="h-4 w-4" /> Watch walkthrough</Link>
+                        </Button>
+                      </div>
                     ))}
                   </div>
-                </div>
+                </section>
+              )}
+              {data.recommended.length > 0 && (
+                <section>
+                  <h2 className="mb-3 text-lg font-semibold">{data.recommendedLabel}</h2>
+                  <ul className={data.featured.length ? "divide-y rounded-md border bg-card" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-3"}>
+                    {data.recommended.map((guide) => (
+                      <li key={guide.id} className={data.featured.length ? "" : "rounded-md border bg-card"}>
+                        <Link to={`${basePath}/${encodeURIComponent(guide.slug)}`} className="hover-elevate block h-full rounded-md p-3">
+                          <span className="font-medium">{guide.title}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">{formatName(guide.format)}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
             </div>
           )}
-        </CardContent>
-      </Card>
 
-      {!isError && (
-        <div className="relative mb-8">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search the Help Center..."
-            className="pl-9"
-            data-testid="input-help-search"
-          />
-        </div>
-      )}
-
-      {isLoading && (
-        <div className="space-y-4" data-testid="help-loading">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-md" />
-          ))}
-        </div>
-      )}
-
-      {isError && !isLoading && (
-        <Card>
-          <CardContent className="py-8 text-center text-muted-foreground" data-testid="help-error">
-            We couldn't load the Help Center right now. Please try again later.
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && !isError && grouped.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center" data-testid="help-empty">
-            <BookOpen className="h-8 w-8 text-muted-foreground" />
-            {isSearching ? (
-              <p className="text-muted-foreground">
-                No articles match "{search.trim()}".
-              </p>
-            ) : (
-              <p className="text-muted-foreground">No help articles are available yet.</p>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && !isError && grouped.length > 0 && (
-        <div className="space-y-8">
-          {grouped.map(([category, items]) => (
-            <section key={category} data-testid={`help-category-${category}`}>
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                {category}
-              </h2>
-              <div className="space-y-3">
-                {items.map((article) => (
-                  <Link
-                    key={article.id}
-                    to={`${basePath}/${encodeURIComponent(article.slug)}`}
-                    className="block"
-                    data-testid={`link-help-article-${article.slug}`}
-                  >
-                    <Card className="hover-elevate">
-                      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-                        <div>
-                          <CardTitle className="text-base">{article.title}</CardTitle>
-                          {article.summary && (
-                            <p className="mt-1 text-sm text-muted-foreground">{article.summary}</p>
-                          )}
-                        </div>
-                        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-                      </CardHeader>
-                    </Card>
-                  </Link>
-                ))}
+          {!filtering && data.topics.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Browse by topic</h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {data.topics.map((topic) => {
+                  const Icon = TOPIC_ICONS[topic.icon_key] || BookOpen;
+                  return (
+                    <button key={topic.slug} type="button" onClick={() => update({ topic: topic.slug })} className="hover-elevate flex items-start gap-3 rounded-md border bg-card p-4 text-left" data-testid={`button-help-topic-${topic.slug}`}>
+                      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                      <span>
+                        <span className="block font-semibold">{topic.name}</span>
+                        {topic.description && <span className="block text-sm text-muted-foreground">{topic.description}</span>}
+                        <span className="mt-1 block text-xs text-muted-foreground">{topic.count} guide{topic.count === 1 ? "" : "s"}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
-          ))}
-        </div>
+          )}
+
+          <section>
+            <h2 className="mb-1 text-lg font-semibold">{filtering ? topicName || "Results" : "All guides"}</h2>
+            <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">{data.total} guide{data.total === 1 ? "" : "s"}</p>
+            {data.total === 0 ? (
+              <div className="rounded-md border p-8 text-center" data-testid="help-empty">
+                <p className="text-muted-foreground">{filtering ? "No guides match your search and filters." : "No help guides are available yet."}</p>
+                {filtering && <Button variant="outline" className="mt-3" onClick={clear}>Clear filters</Button>}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {data.guides.map((guide) => <HelpCard key={guide.id} guide={guide} basePath={basePath} />)}
+              </div>
+            )}
+            {data.pages > 1 && (
+              <div className="mt-4 flex items-center justify-center gap-3 text-sm">
+                <Button variant="outline" disabled={data.page <= 1} onClick={() => update({ page: String(data.page - 1) })}>Previous</Button>
+                <span>Page {data.page} of {data.pages}</span>
+                <Button variant="outline" disabled={data.page >= data.pages} onClick={() => update({ page: String(data.page + 1) })}>Next</Button>
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

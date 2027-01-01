@@ -16,10 +16,11 @@
  *   node scripts/reindex-help-articles.mjs --apply --slug=getting-started
  */
 import { createClient } from '@supabase/supabase-js';
-import { chunkArticleBody } from '../api/_lib/helpArticleChunker.js';
+import { chunkGuide } from '../api/_lib/helpArticleChunker.js';
 import {
   reindexArticle,
   getDefaultOpenAIClient,
+  INDEX_COLUMNS,
 } from '../api/_lib/helpArticleIndexer.js';
 
 const args = process.argv.slice(2);
@@ -42,7 +43,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 async function run() {
   let query = supabase
     .from('help_article')
-    .select('id, slug, title, body, status, required_feature')
+    .select(INDEX_COLUMNS)
     .eq('status', 'published');
   if (onlySlug) query = query.eq('slug', onlySlug);
 
@@ -72,9 +73,7 @@ async function run() {
 
   for (const article of articles) {
     if (!APPLY) {
-      const chunks = chunkArticleBody(article.body, {
-        requiredFeature: article.required_feature,
-      });
+      const chunks = chunkGuide(article);
       totalChunks += chunks.length;
       const gated = chunks.filter((c) => c.featureGates.length).length;
       console.log(

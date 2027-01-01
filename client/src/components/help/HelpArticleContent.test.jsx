@@ -233,14 +233,16 @@ test("strong emphasis renders without allowing raw HTML", () => {
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
 });
 
-test("external and unsafe Markdown links stay escaped plain text", () => {
+test("https links open safely; other schemes stay plain text", () => {
   const html = render(
-    "Do not link [outside](https://example.com) or [scripts](javascript:alert(1)).",
+    "See [outside](https://example.com), [insecure](http://example.com) or [scripts](javascript:alert(1)).",
     () => true,
   );
 
-  assert.ok(!html.includes("<a"));
-  assert.ok(html.includes("[outside](https://example.com)"));
+  assert.ok(html.includes('href="https://example.com"'));
+  assert.ok(html.includes('rel="noopener noreferrer"'));
+  assert.equal(html.match(/<a /g).length, 1);
+  assert.ok(html.includes("[insecure](http://example.com)"));
   assert.ok(html.includes("[scripts](javascript:alert(1))"));
 });
 

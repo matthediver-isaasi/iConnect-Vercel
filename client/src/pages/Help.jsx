@@ -20,7 +20,7 @@ export default function Help() {
   return (
     <HelpCenter
       basePath="/help"
-      isFeatureExcluded={isFeatureExcluded}
+      supportPath={isFeatureExcluded("page_user_Support") ? null : "/Support"}
       ready={isAccessReady && accessChecked}
     />
   );

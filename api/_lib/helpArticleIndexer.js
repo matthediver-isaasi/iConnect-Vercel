@@ -10,7 +10,9 @@
 
 import crypto from 'node:crypto';
 import OpenAI from 'openai';
-import { chunkArticleBody } from './helpArticleChunker.js';
+import { chunkGuide } from './helpArticleChunker.js';
+
+export const INDEX_COLUMNS = 'id, slug, title, summary, body, status, required_feature, tags, example_question, video_id, chapters, transcript';
 
 export const EMBEDDING_MODEL = 'text-embedding-3-small';
 
@@ -31,10 +33,10 @@ export function getDefaultOpenAIClient() {
   return defaultOpenAIClient;
 }
 
-function hashChunk(content, gates) {
+function hashChunk(title, content, gates) {
   return crypto
     .createHash('sha256')
-    .update(JSON.stringify({ c: content, g: gates }))
+    .update(JSON.stringify({ t: title, c: content, g: gates }))
     .digest('hex');
 }
 
@@ -61,7 +63,7 @@ export async function deleteArticleChunks(articleId, { supabase }) {
 /**
  * Re-index a single article.
  *
- * @param {object} article  { id, slug, title, body, status, required_feature }
+ * @param {object} article  a help_article row (INDEX_COLUMNS)
  * @param {object} deps     { supabase, openai }
  * @returns {Promise<object>} summary
  */
@@ -76,9 +78,7 @@ export async function reindexArticle(article, { supabase, openai } = {}) {
     return { articleId, chunks: 0, embedded: 0, reused: 0, removed: true };
   }
 
-  const built = chunkArticleBody(article.body, {
-    requiredFeature: article.required_feature,
-  });
+  const built = chunkGuide(article);
 
   if (!built.length) {
     await deleteArticleChunks(articleId, { supabase });
@@ -99,7 +99,7 @@ export async function reindexArticle(article, { supabase, openai } = {}) {
   const nowIso = new Date().toISOString();
 
   for (const ch of built) {
-    const hash = hashChunk(ch.content, ch.featureGates);
+    const hash = hashChunk(article.title, ch.content, ch.featureGates);
     const prev = existingByIdx.get(ch.chunkIndex);
     const reuse =
       prev && prev.content_hash === hash && prev.embedding != null;
@@ -111,6 +111,8 @@ export async function reindexArticle(article, { supabase, openai } = {}) {
       chunk_index: ch.chunkIndex,
       content: ch.content,
       feature_gates: ch.featureGates,
+      anchor: ch.anchor,
+      start_seconds: ch.startSeconds,
       content_hash: hash,
       updated_at: nowIso,
     };
@@ -181,7 +183,7 @@ export async function reindexAllArticles({ supabase, openai, slug = null } = {})
 
   let query = supabase
     .from('help_article')
-    .select('id, slug, title, body, status, required_feature')
+    .select(INDEX_COLUMNS)
     .eq('status', 'published');
   if (slug) query = query.eq('slug', slug);
 

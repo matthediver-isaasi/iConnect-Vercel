@@ -12,10 +12,7 @@
 import OpenAI from 'openai';
 import { supabase } from '../../_lib/database.js';
 import { getSessionPlatformOwner } from '../../_lib/platformSession.js';
-import {
-  reindexArticle,
-  getDefaultOpenAIClient,
-} from '../../_lib/helpArticleIndexer.js';
+import { saveDraft } from '../../_lib/helpPublishing.js';
 
 const GENERATION_MODEL = 'gpt-4o-mini';
 
@@ -250,65 +247,28 @@ export default async function handler(req, res) {
     // pre-fills them.
     const generationInstructions = instructions || null;
 
-    const nowIso = new Date().toISOString();
+    // Generated text is never published: it waits in the editor for review.
+    const content = { title, summary, body: articleBody, required_feature: featureKey };
     let article;
-
     if (existing) {
-      const { data, error } = await supabase
-        .from('help_article')
-        .update({
-          title,
-          summary,
-          category,
-          body: articleBody,
-          required_feature: featureKey,
-          generation_instructions: generationInstructions,
-          status: 'published',
-          updated_at: nowIso,
-        })
-        .eq('id', existing.id)
-        .select()
-        .single();
+      article = await saveDraft(supabase, existing.id, content, owner.email);
+      const { error } = await supabase.from('help_article')
+        .update({ generation_instructions: generationInstructions }).eq('id', existing.id);
       if (error) throw error;
-      article = data;
     } else {
       const { data, error } = await supabase
         .from('help_article')
-        .insert({
-          slug,
-          title,
-          summary,
-          category,
-          body: articleBody,
-          required_feature: featureKey,
-          generation_instructions: generationInstructions,
-          status: 'published',
-        })
+        .insert({ slug, ...content, category, generation_instructions: generationInstructions, status: 'draft' })
         .select()
         .single();
       if (error) throw error;
       article = data;
-    }
-
-    // Rebuild this article's AI search chunks. We already verified a key above,
-    // so embedding new/changed chunks will work. Surface (but don't fail on)
-    // a re-index error so the owner knows the article saved yet search is stale.
-    let indexSummary = null;
-    let indexError = null;
-    try {
-      const indexer = getDefaultOpenAIClient() || openai;
-      indexSummary = await reindexArticle(article, { supabase, openai: indexer });
-    } catch (err) {
-      indexError = err?.message || String(err);
-      console.error('[Platform Help Generate] Re-index failed:', indexError);
     }
 
     return res.status(200).json({
       ok: true,
       mode: 'commit',
       article,
-      indexSummary,
-      indexError,
     });
   } catch (err) {
     console.error('[Platform Help Generate] fatal:', err);

@@ -1,5 +1,5 @@
 import React from "react";
-import { ImageIcon } from "lucide-react";
+import { headingAnchor, uniqueAnchor } from "../../../../shared/helpContent.js";
 
 /**
  * Renders Help Center article bodies (Task #2199).
@@ -7,14 +7,14 @@ import { ImageIcon } from "lucide-react";
  * Supported lightweight formatting (one construct per line):
  *   # / ## / ###   → headings
  *   - text         → bullet list item
+ *   1. text        → numbered step
+ *   > text         → callout
  *   blank line     → paragraph break
  *   [label](/help/article-slug)
  *                  → a safe internal Help Center link
  *   **text**       → strong emphasis
  *   {{screenshot: Label | optional-image-url}}
- *                  → a labeled placeholder box until an image URL is supplied,
- *                    then the <img> itself. Swapping in a real screenshot needs
- *                    no code change — just add the URL to the token.
+ *                  → the image once a URL is supplied; nothing until then.
  *   {{feature: feature.key}} ... {{/feature}}
  *                  → RBAC section gate (Task #2208). Everything between the open
  *                    and close markers is shown only when the reader can access
@@ -32,7 +32,7 @@ import { ImageIcon } from "lucide-react";
 const SCREENSHOT_RE = /\{\{\s*screenshot\s*:\s*([^}]*)\}\}/i;
 const FEATURE_OPEN_RE = /^\{\{\s*feature\s*:\s*([^}]*)\}\}$/i;
 const FEATURE_CLOSE_RE = /^\{\{\s*\/\s*feature\s*\}\}$/i;
-const INLINE_FORMAT_RE = /\[([^\]]+)\]\((\/help\/[a-z0-9-]+)\)|\*\*([^*]+)\*\*/gi;
+const INLINE_FORMAT_RE = /\[([^\]]+)\]\((\/help\/[a-z0-9-]+|https:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*/gi;
 
 // Article bodies link to each other as /help/<slug>; /admin keeps them inside itself.
 function renderInlineText(text, basePath) {
@@ -49,7 +49,8 @@ function renderInlineText(text, basePath) {
       parts.push(
         <a
           key={`${match.index}-${match[2]}`}
-          href={basePath + match[2].slice("/help".length)}
+          href={match[2].startsWith("/help/") ? basePath + match[2].slice("/help".length) : match[2]}
+          {...(match[2].startsWith("/help/") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
           className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
         >
           {match[1]}
@@ -78,28 +79,11 @@ function parseScreenshotToken(line) {
 }
 
 function ScreenshotBlock({ label, url }) {
-  if (url) {
-    return (
-      <figure className="my-4" data-testid="help-screenshot-image">
-        <img
-          src={url}
-          alt={label}
-          className="w-full rounded-md border"
-          loading="lazy"
-        />
-        <figcaption className="mt-2 text-sm text-muted-foreground">{label}</figcaption>
-      </figure>
-    );
-  }
   return (
-    <div
-      className="my-4 flex flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-muted/40 px-6 py-10 text-center"
-      data-testid="help-screenshot-placeholder"
-    >
-      <ImageIcon className="h-8 w-8 text-muted-foreground" />
-      <span className="text-sm font-medium text-muted-foreground">Screenshot: {label}</span>
-      <span className="text-xs text-muted-foreground">Image coming soon</span>
-    </div>
+    <figure className="my-4" data-testid="help-screenshot-image">
+      <img src={url} alt={label} className="w-full rounded-md border" loading="lazy" />
+      <figcaption className="mt-2 text-sm text-muted-foreground">{label}</figcaption>
+    </figure>
   );
 }
 
@@ -113,6 +97,7 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
   const blocks = [];
   let paragraph = [];
   let bullets = [];
+  let ordered = false;
 
   // Feature-gate state. `gateDepth` tracks nesting of {{feature}} markers.
   // `skipDepth` is 0 when rendering; when we enter a block the reader can't
@@ -130,7 +115,7 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
   };
   const flushBullets = () => {
     if (bullets.length) {
-      blocks.push({ type: "ul", items: bullets });
+      blocks.push({ type: ordered ? "ol" : "ul", items: bullets });
       bullets = [];
     }
   };
@@ -178,7 +163,7 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
     if (screenshot) {
       flushParagraph();
       flushBullets();
-      blocks.push({ type: "screenshot", ...screenshot });
+      if (/^https?:\/\//i.test(screenshot.url)) blocks.push({ type: "screenshot", ...screenshot });
       continue;
     }
 
@@ -200,9 +185,19 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
       blocks.push({ type: "h1", text: line.slice(2).trim() });
       continue;
     }
-    if (line.startsWith("- ")) {
+    const item = line.match(/^(-|\d+\.)\s+(.*)$/);
+    if (item) {
       flushParagraph();
-      bullets.push(line.slice(2).trim());
+      const numbered = item[1] !== "-";
+      if (numbered !== ordered) flushBullets();
+      ordered = numbered;
+      bullets.push(item[2].trim());
+      continue;
+    }
+    if (line.startsWith("> ")) {
+      flushParagraph();
+      flushBullets();
+      blocks.push({ type: "tip", text: line.slice(2).trim() });
       continue;
     }
 
@@ -219,19 +214,25 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
     );
   }
 
+  // Anchors must match bodyHeadings() and the search index.
+  const seen = new Map();
+  for (const block of blocks) {
+    if (block.type === "h1" || block.type === "h2") block.id = uniqueAnchor(headingAnchor(block.text), seen);
+  }
+
   return (
-    <div className="space-y-4" data-testid="help-article-content">
+    <div className="space-y-4 [&_h2]:scroll-mt-6 [&_h3]:scroll-mt-6" data-testid="help-article-content">
       {blocks.map((block, i) => {
         switch (block.type) {
           case "h1":
             return (
-              <h2 key={i} className="text-2xl font-semibold tracking-tight">
+              <h2 key={i} id={block.id} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
                 {renderInlineText(block.text, basePath)}
               </h2>
             );
           case "h2":
             return (
-              <h3 key={i} className="text-xl font-semibold tracking-tight">
+              <h3 key={i} id={block.id} tabIndex={-1} className="text-xl font-semibold tracking-tight">
                 {renderInlineText(block.text, basePath)}
               </h3>
             );
@@ -248,6 +249,20 @@ export default function HelpArticleContent({ body, canAccessFeature, basePath = 
                   <li key={j}>{renderInlineText(item, basePath)}</li>
                 ))}
               </ul>
+            );
+          case "ol":
+            return (
+              <ol key={i} className="list-decimal space-y-1 pl-6">
+                {block.items.map((item, j) => (
+                  <li key={j}>{renderInlineText(item, basePath)}</li>
+                ))}
+              </ol>
+            );
+          case "tip":
+            return (
+              <p key={i} className="rounded-md border-l-4 border-primary bg-muted/50 px-4 py-3">
+                {renderInlineText(block.text, basePath)}
+              </p>
             );
           case "screenshot":
             return <ScreenshotBlock key={i} label={block.label} url={block.url} />;
